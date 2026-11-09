@@ -117,6 +117,34 @@ public static partial class ErasedChain
         }
     }
 
+    // a Cistern node reached as IEnumerable<T>, pushed through a sink as Push does an IPullEnumerable<T>: the node's
+    // CreateViaPush is a generic virtual call, which native AOT resolves against every node type the program
+    // constructs, each pushing into its source with the push enumerator wrapped again; through the sink that
+    // instantiation is the one PushForward<T>, so the expansion closes
+    internal static TResult Push<T, TResult, TPushEnumerator>(in ChainOptions options, INode<T> inner, in TPushEnumerator fenum)
+        where TPushEnumerator : IPushEnumerator<T>
+    {
+        if (typeof(TPushEnumerator) == typeof(PushForward<T>))
+        {
+            PushInto(in options, inner, ((PushForward<T>)(object)fenum).Sink);
+            return default!;
+        }
+
+        var sink = new PushSink<T, TPushEnumerator>(in fenum);
+        try
+        {
+            PushInto(in options, inner, sink);
+            return sink.GetResult<TResult>();
+        }
+        finally
+        {
+            sink.Dispose();
+        }
+
+        static void PushInto(in ChainOptions options, INode<T> inner, PushSink<T> sink)
+            => inner.CreateViaPush<bool, PushForward<T>, Construct<PushForward<T>, PushForward<T>.Args>>(in options, new Construct<PushForward<T>, PushForward<T>.Args>(new PushForward<T>.Args(sink)));
+    }
+
     // a Cistern chain's enumerator, handed out by a wrapper's GetEnumerator, pushes what is left of the chain into
     // the outer chain and is disposed before the result is taken, as a container disposes its source
     internal static TResult PushRest<T, TResult, TPushEnumerator>(PullEnumerator<T> enumerator, in TPushEnumerator fenum)

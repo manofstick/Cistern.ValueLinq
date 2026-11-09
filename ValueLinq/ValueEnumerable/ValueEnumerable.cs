@@ -83,16 +83,13 @@ namespace Cistern.ValueLinq
         }
     }
 
-    readonly ref struct ValueEnumerableChainBuilder<TSource, TBuilt, TBuilder>
+    [ChainBuilder]
+    readonly ref partial struct ValueEnumerableChainBuilder<TSource, TBuilt, TBuilder>
         : IChainBuilder<TSource, TBuilt>
         where TBuilder : IChainBuilder<TSource, TBuilt>, allows ref struct
     {
-        private readonly ref readonly ErasedRef _builder;
-
-        public ValueEnumerableChainBuilder(in TBuilder builder) => _builder = ref Erase.Ref(in builder);
-
         TBuilt IChainBuilder<TSource, TBuilt>.Build<TNode, TEnumerator>(in TNode node)
-            => Erase.Deref<TBuilder>(in _builder).Build<ValueEnumerable<TSource, TNode, TEnumerator>, ValueEnumerableEnumerator<TSource, TNode, TEnumerator>>(new ValueEnumerable<TSource, TNode, TEnumerator>(in node));
+            => GetBuilder().Build<ValueEnumerable<TSource, TNode, TEnumerator>, ValueEnumerableEnumerator<TSource, TNode, TEnumerator>>(new ValueEnumerable<TSource, TNode, TEnumerator>(in node));
     }
 
     public static partial class Enumerable

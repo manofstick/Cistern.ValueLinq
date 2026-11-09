@@ -83,7 +83,7 @@ public static partial class Filter
             }
 
             var reversed = new Node<T, NodeContainerNode<T>>(new NodeContainerNode<T>(in reversedSource), _predicate);
-            response = ((INode<T>)reversed).CreateViaPush<(bool, T), Aggregation.FoundElementAt<T>, Construct<Aggregation.FoundElementAt<T>, Aggregation.FoundElementAt<T>.Args>>(default(ChainOptions), new Construct<Aggregation.FoundElementAt<T>, Aggregation.FoundElementAt<T>.Args>(new Aggregation.FoundElementAt<T>.Args(new Index(index.Value - 1))));
+            response = Helper.CreateViaPush<Node<T, NodeContainerNode<T>>, T, (bool, T), Aggregation.FoundElementAt<T>, Construct<Aggregation.FoundElementAt<T>, Aggregation.FoundElementAt<T>.Args>>(default(ChainOptions), in reversed, new Construct<Aggregation.FoundElementAt<T>, Aggregation.FoundElementAt<T>.Args>(new Aggregation.FoundElementAt<T>.Args(new Index(index.Value - 1))));
             return true;
         }
 

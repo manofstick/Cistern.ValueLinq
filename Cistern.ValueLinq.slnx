@@ -12,6 +12,7 @@
   <Folder Name="/ValueLinq/" />
   <Project Path="Benchmark.StructLinq/Cistern.Benchmarks.StructLinq.csproj" />
   <Project Path="Benchmark/Cistern.Benchmarks.csproj" />
+  <Project Path="Cistern.Aot/Cistern.Aot.csproj" />
   <Project Path="Cistern.Profiling/Cistern.Profiling.csproj" />
   <Project Path="Cistern.ValueLinq.Generators/Cistern.ValueLinq.Generators.csproj" />
   <Project Path="Cistern.ValueLinq.Tests/Cistern.ValueLinq.Tests.csproj" />

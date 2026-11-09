@@ -16,7 +16,6 @@ public static partial class Indexed
         , Optimizations.IOptimizationSkipTake<(int Index, T Item)>
         where NodeT : INode<T>
     {
-        // POTENTIAL OPTIMIZATION: Reverse, answered over a source that reverses itself with a node counting its index down from the source's length, which needs that length known when the request is asked
         internal NodeT _nodeT;
         [Propagate] internal int _start;
 
@@ -32,7 +31,6 @@ public static partial class Indexed
             return true;
         }
 
-        // POTENTIAL OPTIMIZATION: CopyTo over a source answering it without a span (a Concat, an AppendPrepend), its elements copied into a pooled buffer and paired from there
         private bool CopyTo(in Optimizations.CopyTo<(int Index, T Item)> request, out int response)
         {
             if (!Optimizations.AsSpanSource.TryGet<T, NodeT>(ref _nodeT, out var source)

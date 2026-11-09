@@ -780,18 +780,16 @@ public static partial class CisternConcat
         }
 
         // both parts are rebuilt, the start's builder rebuilding the finish; a Concat of two IEnumerable<T>s is built as
-        // it is, as rebuilding either part would stop TryCollectNodes flattening a chain of them
-        private static bool PartsAreEnumerables =>
-            typeof(Start) == typeof(SystemIEnumerable.Node<T>)
-            && typeof(Finish) == typeof(SystemIEnumerable.Node<T>);
-
+        // it is, as rebuilding either part would stop TryCollectNodes flattening a chain of them. The test is written
+        // out where it branches: native AOT's scanner folds a typeof comparison only there, and through a property it
+        // compiles every pairing of rebuilt parts for a Concat that never rebuilds.
         static bool IPullEnumerator<T>.RebuildChanges =>
-            !PartsAreEnumerables
+            !(typeof(Start) == typeof(SystemIEnumerable.Node<T>) && typeof(Finish) == typeof(SystemIEnumerable.Node<T>))
             && (StartEnumerator.RebuildChanges || FinishEnumerator.RebuildChanges);
 
         static TBuilt IPullEnumerator<T>.Rebuild<TOwnNode, TBuilt, TBuilder>(in TOwnNode node, in TBuilder builder)
         {
-            if (PartsAreEnumerables)
+            if (typeof(Start) == typeof(SystemIEnumerable.Node<T>) && typeof(Finish) == typeof(SystemIEnumerable.Node<T>))
                 return ChainBuilder.Identity<T, Node<T, Start, Finish>, Pull<T, Start, Finish, StartEnumerator, FinishEnumerator>, TOwnNode, TBuilt, TBuilder>(in node, in builder);
 
             ref readonly var concat = ref ChainBuilder.As<TOwnNode, Node<T, Start, Finish>>(in node);
@@ -900,44 +898,32 @@ public static partial class CisternConcat
         }
     }
 
-    internal readonly ref struct StartChainBuilder<T, Finish, FinishEnumerator, TBuilt, TBuilder>
+    [ChainBuilder]
+    internal readonly ref partial struct StartChainBuilder<T, Finish, FinishEnumerator, TBuilt, TBuilder>
         : IChainBuilder<T, TBuilt>
         where Finish : INode<T>
         where FinishEnumerator : struct, IPullEnumerator<T>, INodeEnumerator<Finish, FinishEnumerator>
         where TBuilder : IChainBuilder<T, TBuilt>, allows ref struct
     {
         private readonly ref readonly Finish _finish;
-        private readonly ref readonly ErasedRef _builder;
-
-        public StartChainBuilder(in Finish finish, in TBuilder builder)
-        {
-            _finish = ref finish;
-            _builder = ref Erase.Ref(in builder);
-        }
 
         TBuilt IChainBuilder<T, TBuilt>.Build<TNode, TEnumerator>(in TNode node)
         {
-            var above = new FinishChainBuilder<T, TNode, TEnumerator, TBuilt, TBuilder>(in node, in Erase.Deref<TBuilder>(in _builder));
+            var above = new FinishChainBuilder<T, TNode, TEnumerator, TBuilt, TBuilder>(in node, in GetBuilder());
             return FinishEnumerator.Rebuild<Finish, TBuilt, FinishChainBuilder<T, TNode, TEnumerator, TBuilt, TBuilder>>(in _finish, in above);
         }
     }
 
-    internal readonly ref struct FinishChainBuilder<T, Start, StartEnumerator, TBuilt, TBuilder>
+    [ChainBuilder]
+    internal readonly ref partial struct FinishChainBuilder<T, Start, StartEnumerator, TBuilt, TBuilder>
         : IChainBuilder<T, TBuilt>
         where Start : INode<T>
         where StartEnumerator : struct, IPullEnumerator<T>, INodeEnumerator<Start, StartEnumerator>
         where TBuilder : IChainBuilder<T, TBuilt>, allows ref struct
     {
         private readonly ref readonly Start _start;
-        private readonly ref readonly ErasedRef _builder;
-
-        public FinishChainBuilder(in Start start, in TBuilder builder)
-        {
-            _start = ref start;
-            _builder = ref Erase.Ref(in builder);
-        }
 
         TBuilt IChainBuilder<T, TBuilt>.Build<TNode, TEnumerator>(in TNode node)
-            => Erase.Deref<TBuilder>(in _builder).Build<Node<T, Start, TNode>, Pull<T, Start, TNode, StartEnumerator, TEnumerator>>(new Node<T, Start, TNode>(in _start, in node));
+            => GetBuilder().Build<Node<T, Start, TNode>, Pull<T, Start, TNode, StartEnumerator, TEnumerator>>(new Node<T, Start, TNode>(in _start, in node));
     }
 }

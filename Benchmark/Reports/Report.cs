@@ -7,9 +7,9 @@
 //   dotnet run Report.cs toub <run directory> [<output .html>]
 //   dotnet run Report.cs progress <run directory>
 //
-// A run takes the Release build of the benchmark project, so build that first, and passes on its environment: the exe
-// needs DOTNET_ROOT to name an SDK with the runtime it targets. Extra arguments are added after the suite's own; a
-// --filter among them replaces the suite's, so a run can take part of it. The run directory must not exist yet; it gets
+// A run takes the Release build of the benchmark project, so build that first. Extra arguments are added after the
+// suite's own; a --filter among them replaces the suite's, so a run can take part of it. The run directory must not
+// exist yet; it gets
 //
 //   artifacts/results/*-report.csv   BenchmarkDotNet's results, one file per class
 //   run.log                          the benchmark exe's console output

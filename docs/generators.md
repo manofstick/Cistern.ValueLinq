@@ -88,8 +88,11 @@ On the `Node` of a single-source operator written as a static partial class hold
 | Push: state fields, `ProcessNext`; `AllowBatchesWhen` and `ProcessBatch` where it runs spans | `_next`, the propagated fields, `Fill`, `Initialise`, `Dispose`, `GetResult`, the `Filler` |
 | Pull: state fields, `MoveNext`, `Current` | `_enumerator`, the propagated fields, the constructor, `Create`, `Rebuild`, `Dispose`, the `ChainBuilder` |
 | optional `partial void Start()` on Push or Pull: a non-default start value | its call, once the configuration is in place |
+| optional partial `ChainBuilder` in the class, writing `Build` | the builder's fields, constructor, `GetBuilder` and `BuildDefault`, the node rebuilt as it was |
 
-Any member the hand-written side declares displaces its generated version. A node that writes its own
+Any member the hand-written side declares displaces its generated version. A `Pull` writing `RebuildChanges` and
+`PreferRebuilt` still gets the generated `Rebuild`; one writing `Rebuild` gets no `ChainBuilder`. Skip and Take write
+`Build` to merge into a buffering node's window before falling back to `BuildDefault`. A node that writes its own
 `CreateViaPush` may have no `Push`. `Forwards = true` hands every request the node does not answer to its own
 `Forward<TRequest, TRequestResult>` rather than declining it.
 
@@ -202,6 +205,29 @@ and, where not written by hand:
 `IPullEnumerator` has no default members, so an enumerator carrying none of `[Operator]`, `[Materialized]` or
 `[Puller]` fails to compile.
 
+### `[ChainBuilder]`
+
+On a hand-written chain builder, one that is not an `[Operator]`'s (Zip's, Concat's, TakeRange's): a
+`readonly ref partial struct` declaring its fields, a `TBuilder` parameter (the builder it builds into) and `Build`.
+The generator writes `_builder`, the builder held through `Erase.Ref`; a constructor taking each field in declaration
+order, a `ref readonly` one by `in`, and then the builder; and `GetBuilder()`, the builder read back.
+
+```csharp
+[ChainBuilder]
+readonly ref partial struct ChainBuilder<TIn, TBuilt, TBuilder>
+    : IChainBuilder<TIn, TBuilt>
+    where TBuilder : IChainBuilder<TIn, TBuilt>, allows ref struct
+{
+    private readonly Range _range;
+
+    TBuilt IChainBuilder<TIn, TBuilt>.Build<TNode, TEnumerator>(in TNode node)
+        => GetBuilder().Build<Node<TIn, TNode>, Pull<TIn, TNode, TEnumerator>>(new Node<TIn, TNode>(in node, _range));
+}
+```
+
+Every struct implementing `IPushFiller` or `IChainBuilder` is `readonly`, attribute or not: `Erase.Deref` hands it
+back by `ref readonly`, through which a call on a mutable struct runs on a copy.
+
 ## Field attribute
 
 ### `[Propagate]`
@@ -214,8 +240,9 @@ On a configuration field of an `[Operator]` node. `Push` and `Pull` each get a c
 
 | Id | Reported for |
 |---|---|
-| `CVL0001` | a request interface with the wrong arguments; a chain-interface member whose type parameters are not named as the convention requires (`TRequest`, `TPushEnumerator`, `TOwnNode`, …); an operator's own type parameter clashing with those names; a marker interface listed by hand |
+| `CVL0001` | a request interface with the wrong arguments; a chain-interface member whose type parameters are not named as the convention requires (`TRequest`, `TPushEnumerator`, `TOwnNode`, …); an operator's own type parameter clashing with those names; a marker interface listed by hand; a filler or chain builder that is a mutable struct; a `[ChainBuilder]` without `partial`, `TBuilder` or `IChainBuilder`, or declaring `_builder` or a constructor |
 | `CVL0002` | a hand-written empty `Dispose` on an aggregator, which the generator would write |
+| `CVL0003` | the generator throwing on a type: reported at that type with the exception and the generator's frame, as an exception escaping the generator would drop everything it writes |
 
 The type-parameter naming is enforced because generated code is spliced into hand-written partial declarations, and
 a shared name would collide.
@@ -229,5 +256,6 @@ a shared name would collide.
 | `[Answerer]` nodes | 28 |
 | `[Puller]` enumerators | 33 |
 | `[Materialized]` nodes | 4 |
+| `[ChainBuilder]` builders | 6 |
 | `[PushOptimization]` request interfaces | 17 |
-| generated files per build | 167 |
+| generated files per build | 176 |

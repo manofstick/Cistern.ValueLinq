@@ -180,7 +180,6 @@ public static partial class CisternInfiniteSequence
             return true;
         }
 
-        // POTENTIAL OPTIMIZATION: Reverse of a node of known length over an IsAssociative type, as CisternSequence's (its last element, the step negated); IAdditionOperators gives no negation, so it needs a typeof dispatch to the integer type's own
         TPushResult INode<T>.CreateViaPush<TPushResult, TPushEnumerator, TPushFiller>(in ChainOptions options, in TPushFiller filler) =>
             ExecutePush<TPushResult, TPushEnumerator>(PushFiller.Fill<TPushEnumerator, TPushFiller>(in filler));
 

@@ -6,7 +6,7 @@ Cistern, ZLinq where its API covers it, and hand-coded), and every version's res
 Some entries carry extra Cistern variants, such as the source reached as its own type rather than as `IEnumerable<T>`,
 or the chain built inline.
 
-Run one entry from `Benchmark/`, with the net11 SDK on `PATH` and in `DOTNET_ROOT`:
+Run one entry from `Benchmark/`:
 
 ```
 bin/Release/net11.0/Cistern.Benchmarks --filter '*Toub.Net11.N01_*' --job short --iterationCount 20 --warmupCount 5

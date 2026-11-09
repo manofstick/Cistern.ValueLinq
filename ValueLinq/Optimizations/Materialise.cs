@@ -31,15 +31,6 @@ namespace Cistern.ValueLinq.Optimizations
     {
     }
 
-    static class Materialise
-    {
-        // only a Concat, and a Where over a span (MaterialiseList), answer these, and a source re-sliced or reversed is
-        // never either, so a node forwarding to it so declines them without building it
-        internal static bool Is<TRequest>() =>
-            typeof(TRequest) == typeof(MaterialiseArray)
-            || typeof(TRequest) == typeof(MaterialiseList);
-    }
-
     [PushOptimization]
     internal interface IOptimizationConcatParts<T>
     {

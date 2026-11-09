@@ -373,21 +373,15 @@ public static partial class TakeRange
         }
     }
 
-    readonly ref struct ChainBuilder<TIn, TBuilt, TBuilder>
+    [ChainBuilder]
+    readonly ref partial struct ChainBuilder<TIn, TBuilt, TBuilder>
         : IChainBuilder<TIn, TBuilt>
         where TBuilder : IChainBuilder<TIn, TBuilt>, allows ref struct
     {
         private readonly Range _range;
-        private readonly ref readonly ErasedRef _builder;
-
-        public ChainBuilder(Range range, in TBuilder builder)
-        {
-            _range = range;
-            _builder = ref Erase.Ref(in builder);
-        }
 
         TBuilt IChainBuilder<TIn, TBuilt>.Build<TNode, TEnumerator>(in TNode node)
-            => Erase.Deref<TBuilder>(in _builder).Build<Node<TIn, TNode>, Pull<TIn, TNode, TEnumerator>>(new Node<TIn, TNode>(in node, _range));
+            => GetBuilder().Build<Node<TIn, TNode>, Pull<TIn, TNode, TEnumerator>>(new Node<TIn, TNode>(in node, _range));
     }
 
     // ^start..: the last start elements, oldest first, and how many the source had

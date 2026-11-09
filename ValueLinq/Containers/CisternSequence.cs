@@ -91,7 +91,6 @@ public static partial class CisternSequence
             || typeof(T) == typeof(nint)
             || typeof(T) == typeof(nuint);
 
-        // POTENTIAL OPTIMIZATION: the length of an Int128, UInt128 or BigInteger sequence, from its distance in BigInteger (which allocates past a long's range, at construction); a floating-point walk's length is known only by walking it
         private static int? LengthOf(T start, T endInclusive, T step)
         {
             if (T.IsZero(step))
@@ -328,7 +327,6 @@ public static partial class CisternSequence
             }
         }
 
-        // POTENTIAL OPTIMIZATION: the elements generated into a StackBuffer<T> and offered as batches (ProcessBatch, BatchKinds.Container), so an aggregator's span path (Sum's SIMD loop) runs over them; Range would take the same
         private static void PushLength<TPushEnumerator>(T start, T step, int length, ref TPushEnumerator fenum)
             where TPushEnumerator : IPushEnumerator<T>
         {

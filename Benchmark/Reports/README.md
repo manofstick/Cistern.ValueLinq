@@ -2,15 +2,14 @@
 
 `Report.cs` runs the Parity or Toub suite and writes it up as a sortable HTML table, Cistern against System.Linq,
 ZLinq and the hand-coded loop. It is a file-based program (`dotnet run Report.cs`), not part of the benchmark
-project's build. Run it through the net11 launcher, so the benchmark exe it starts inherits `DOTNET_ROOT`, after
-building the benchmark project in Release:
+project's build. Run it after building the benchmark project in Release:
 
 ```
-dotnet11.sh run Benchmark/Reports/Report.cs run parity <run directory>
-dotnet11.sh run Benchmark/Reports/Report.cs run toub <run directory> [<extra benchmark arguments>...]
-dotnet11.sh run Benchmark/Reports/Report.cs parity <run directory> [<output .html>]
-dotnet11.sh run Benchmark/Reports/Report.cs toub <run directory> [<output .html>]
-dotnet11.sh run Benchmark/Reports/Report.cs progress <run directory>
+dotnet run Benchmark/Reports/Report.cs run parity <run directory>
+dotnet run Benchmark/Reports/Report.cs run toub <run directory> [<extra benchmark arguments>...]
+dotnet run Benchmark/Reports/Report.cs parity <run directory> [<output .html>]
+dotnet run Benchmark/Reports/Report.cs toub <run directory> [<output .html>]
+dotnet run Benchmark/Reports/Report.cs progress <run directory>
 ```
 
 `run` takes a new directory, puts BenchmarkDotNet's artifacts, the console log, the command line and the end time

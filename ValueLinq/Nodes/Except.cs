@@ -69,8 +69,6 @@ public static partial class Except
             return true;
         }
 
-        // POTENTIAL OPTIMIZATION: ToArray (and CopyTo) for the identity key (Distinct, Union), the push's set copied out at its exact size by HashSet<T>.CopyTo, which keeps first-seen order as nothing is removed from it; System.Linq's Distinct and Union build their arrays from the set so
-
         public void GetCountInformation(out CountInformation info)
         {
             _nodeT.GetCountInformation(out info);
@@ -103,7 +101,6 @@ public static partial class Except
                 _set = new HashSet<TKey>(_second, _comparer);
         }
 
-        // POTENTIAL OPTIMIZATION: a ProcessBatch running the span against a local copy of the downstream, as Where.Push.ProcessElements does
         public bool ProcessNext(TElement input)
         {
             var key = _keySelector.Invoke(input);

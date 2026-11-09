@@ -348,3 +348,6 @@ MigrationBackup/
 
 # Ionide (cross platform F# VS Code tools) working folder
 .ionide/
+
+# T4 output of ValueLinq's extension methods, written by the build
+ValueLinq/Generated/

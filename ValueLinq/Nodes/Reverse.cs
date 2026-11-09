@@ -179,11 +179,13 @@ public static partial class Reverse
             return true;
         }
 
-        // a request is put to the reversed source where the source reverses itself, before this node answers it
+        // a request is put to the reversed source where the source reverses itself, before this node answers it; the
+        // Materialise requests are declined as Take's Forward declines them
         private bool Forward<TRequest, TRequestResult>(in TRequest request, [MaybeNullWhen(false)] out TRequestResult result)
             where TRequest : notnull
         {
-            if (!Optimizations.Materialise.Is<TRequest>()
+            if (typeof(TRequest) != typeof(Optimizations.MaterialiseArray)
+                && typeof(TRequest) != typeof(Optimizations.MaterialiseList)
                 && Optimizations.Reverse.Try<T, NodeT>(ref _nodeT, out var node))
             {
                 if (node.TryPushOptimization<TRequest, TRequestResult>(in request, out result))

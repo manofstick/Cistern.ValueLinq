@@ -37,5 +37,30 @@ namespace Cistern.ValueLinq.Tests
             Assert.Equal((10L, 5, 6.0), Iterate(Data).Where(isEven).Select(widen).Fork(x => x.Last(), x => x.Count(), x => x.Average()));
             Assert.Equal((5, 10L, 2L), Data.Where(isEven).Select(widen).Fork(x => x.Count(), x => x.Last(), x => x.First()));
         }
+
+        // each lambda returns a type other than its aggregation's: a smaller value, a reference from a value, and a value
+        // from a reference
+        [Fact]
+        public void Two_WhoseLambdasConvertTheirResults()
+        {
+            Func<int, bool> isEven = x => x % 2 == 0;
+            Func<int, long> widen = x => x;
+
+            Assert.Equal((true, "10"), Data.Where(isEven).Select(widen).Fork(x => x.Count() > 0, x => x.Last().ToString()));
+            Assert.Equal((true, "10"), Iterate(Data).Where(isEven).Select(widen).Fork(x => x.Count() > 0, x => x.Last().ToString()));
+            Assert.Equal(("10", 5), Data.Where(isEven).Select(widen).Fork(x => x.Last().ToString(), x => x.ToList().Count));
+            Assert.Equal(("10", 5), Iterate(Data).Where(isEven).Select(widen).Fork(x => x.Last().ToString(), x => x.ToList().Count));
+        }
+
+        [Fact]
+        public void Three_WhoseLambdasConvertTheirResults()
+        {
+            Func<int, bool> isEven = x => x % 2 == 0;
+            Func<int, long> widen = x => x;
+
+            Assert.Equal(("10", true, 5), Data.Where(isEven).Select(widen).Fork(x => x.Last().ToString(), x => x.Count() > 0, x => x.ToList().Count));
+            Assert.Equal(("10", true, 5), Iterate(Data).Where(isEven).Select(widen).Fork(x => x.Last().ToString(), x => x.Count() > 0, x => x.ToList().Count));
+            Assert.Equal((5, "2", 6.0f), Data.Where(isEven).Select(widen).Fork(x => x.ToList().Count, x => x.First().ToString(), x => (float)x.Average()));
+        }
     }
 }

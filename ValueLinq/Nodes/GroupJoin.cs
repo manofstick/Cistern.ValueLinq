@@ -50,7 +50,6 @@ public static partial class GroupJoin
             return true;
         }
 
-        // POTENTIAL OPTIMIZATION: CopyTo over an outer answering it without a span (a Concat, an AppendPrepend), outer copied into a pooled buffer and joined from there
         // inner is read only for a first outer element, as System.Linq reads it
         private bool CopyTo(in Optimizations.CopyTo<TResult> request, out int response)
         {

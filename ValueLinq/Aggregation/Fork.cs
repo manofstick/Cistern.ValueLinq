@@ -81,7 +81,7 @@ namespace Cistern.ValueLinq.Aggregation
             if (_completeSucessfully)
                 return inner.CreateViaPush<TPushResult, TPushEnumerator, TPushFiller>(in options, in filler);
 
-            var fork = new Fork<T, U, V, Inner, TPushEnumerator>(inner, PushFiller.Fill<TPushEnumerator, TPushFiller>(in filler));
+            var fork = new FirstPushed<TPushResult, TPushEnumerator>(inner, PushFiller.Fill<TPushEnumerator, TPushFiller>(in filler));
             try
             {
                 secondValue = _getSecondValue(new(fork));
@@ -91,7 +91,7 @@ namespace Cistern.ValueLinq.Aggregation
                 fork.Release();
             }
             _completeSucessfully = true;
-            return Impl.ResultCast<U, TPushResult>(fork.FirstValue);
+            return fork.FirstValue;
         }
 
         public override bool TryPushOptimization<TRequest, TRequestResult>(in TRequest request, [MaybeNullWhen(false)] out TRequestResult result)
@@ -108,87 +108,87 @@ namespace Cistern.ValueLinq.Aggregation
             result = default;
             return false;
         }
-    }
 
-    sealed class Fork<T, U, V, Inner, TEnumerator1>
-        : Fork<T, Inner>
-        where Inner : INode<T>
-        where TEnumerator1 : IPushEnumerator<T>
-    {
-        private TEnumerator1 FirstValueEnumerator;
-
-        [AllowNull] public U FirstValue { get; private set; }
-
-        // the first chain goes to the first push through the fork, which owns it from then on; a later push is the second
-        // aggregation's alone
-        private bool _handedOn;
-
-        public Fork(in Inner inner, in TEnumerator1 fEnumerator1) : base(in inner)
+        // the fork once the first aggregation has pushed into it, holding that aggregation's chain. Each aggregation's
+        // result is carried as the type its own push produces, never as the type its lambda returns
+        private sealed class FirstPushed<TFirstResult, TEnumerator1>
+            : Fork<T, Inner>
+            where TEnumerator1 : IPushEnumerator<T>
         {
-            this.inner = inner;
-            this.FirstValueEnumerator = fEnumerator1;
-        }
+            private TEnumerator1 FirstValueEnumerator;
 
-        // the first chain, when no push took it (the second aggregation threw first, or never pushed), is disposed
-        internal void Release()
-        {
-            if (_handedOn)
-                return;
+            [AllowNull] public TFirstResult FirstValue { get; private set; }
 
-            _handedOn = true;
-            FirstValueEnumerator.Dispose();
-        }
+            // the first chain goes to the first push through the fork, which owns it from then on; a later push is the
+            // second aggregation's alone
+            private bool _handedOn;
 
-        internal override TPushResult CreateViaPush<TPushResult, TPushEnumerator, TPushFiller>(in ChainOptions options, in TPushFiller filler)
-        {
-            if (_handedOn)
-                return inner.CreateViaPush<TPushResult, TPushEnumerator, TPushFiller>(in options, in filler);
-
-            _handedOn = true;
-            var forward = new ForkForward<T, U, V, TEnumerator1, TPushEnumerator>(this.FirstValueEnumerator, PushFiller.Fill<TPushEnumerator, TPushFiller>(in filler));
-
-            // both chains are the inner push's once it has started them; disposed here when it fails first
-            var started = false;
-            try
+            public FirstPushed(in Inner inner, in TEnumerator1 fEnumerator1) : base(in inner)
             {
-                var downstream = new Downstream<ForkForward<T, U, V, TEnumerator1, TPushEnumerator>>(in forward);
-                var guard = new Guard<ForkForward<T, U, V, TEnumerator1, TPushEnumerator>, Downstream<ForkForward<T, U, V, TEnumerator1, TPushEnumerator>>>(ref started, in downstream);
-                var (firstValue, secondValue) = inner.CreateViaPush<(U, V), ForkForward<T, U, V, TEnumerator1, TPushEnumerator>, Guard<ForkForward<T, U, V, TEnumerator1, TPushEnumerator>, Downstream<ForkForward<T, U, V, TEnumerator1, TPushEnumerator>>>>(in options, in guard);
-                FirstValue = firstValue;
-                return Impl.ResultCast<V, TPushResult>(secondValue);
+                this.FirstValueEnumerator = fEnumerator1;
             }
-            finally
-            {
-                if (!started)
-                    forward.Dispose();
-            }
-        }
 
-        public override bool TryPushOptimization<TRequest, TRequestResult>(in TRequest request, [MaybeNullWhen(false)] out TRequestResult result)
-        {
-            if (inner.TryPushOptimization<TRequest, TRequestResult>(in request, out result))
+            // the first chain, when no push took it (the second aggregation threw first, or never pushed), is disposed
+            internal void Release()
             {
-                if (!_handedOn)
+                if (_handedOn)
+                    return;
+
+                _handedOn = true;
+                FirstValueEnumerator.Dispose();
+            }
+
+            internal override TPushResult CreateViaPush<TPushResult, TPushEnumerator, TPushFiller>(in ChainOptions options, in TPushFiller filler)
+            {
+                if (_handedOn)
+                    return inner.CreateViaPush<TPushResult, TPushEnumerator, TPushFiller>(in options, in filler);
+
+                _handedOn = true;
+                var forward = new ForkForward<T, TFirstResult, TPushResult, TEnumerator1, TPushEnumerator>(this.FirstValueEnumerator, PushFiller.Fill<TPushEnumerator, TPushFiller>(in filler));
+
+                // both chains are the inner push's once it has started them; disposed here when it fails first
+                var started = false;
+                try
                 {
-                    _handedOn = true;
-
-                    var started = false;
-                    try
-                    {
-                        var downstream = new Downstream<TEnumerator1>(in FirstValueEnumerator);
-                        var guard = new Guard<TEnumerator1, Downstream<TEnumerator1>>(ref started, in downstream);
-                        FirstValue = inner.CreateViaPush<U, TEnumerator1, Guard<TEnumerator1, Downstream<TEnumerator1>>>(default(ChainOptions), in guard);
-                    }
-                    finally
-                    {
-                        if (!started)
-                            FirstValueEnumerator.Dispose();
-                    }
+                    var downstream = new Downstream<ForkForward<T, TFirstResult, TPushResult, TEnumerator1, TPushEnumerator>>(in forward);
+                    var guard = new Guard<ForkForward<T, TFirstResult, TPushResult, TEnumerator1, TPushEnumerator>, Downstream<ForkForward<T, TFirstResult, TPushResult, TEnumerator1, TPushEnumerator>>>(ref started, in downstream);
+                    var (firstValue, secondValue) = inner.CreateViaPush<(TFirstResult, TPushResult), ForkForward<T, TFirstResult, TPushResult, TEnumerator1, TPushEnumerator>, Guard<ForkForward<T, TFirstResult, TPushResult, TEnumerator1, TPushEnumerator>, Downstream<ForkForward<T, TFirstResult, TPushResult, TEnumerator1, TPushEnumerator>>>>(in options, in guard);
+                    FirstValue = firstValue;
+                    return secondValue;
                 }
-
-                return true;
+                finally
+                {
+                    if (!started)
+                        forward.Dispose();
+                }
             }
-            return false;
+
+            public override bool TryPushOptimization<TRequest, TRequestResult>(in TRequest request, [MaybeNullWhen(false)] out TRequestResult result)
+            {
+                if (inner.TryPushOptimization<TRequest, TRequestResult>(in request, out result))
+                {
+                    if (!_handedOn)
+                    {
+                        _handedOn = true;
+
+                        var started = false;
+                        try
+                        {
+                            var downstream = new Downstream<TEnumerator1>(in FirstValueEnumerator);
+                            var guard = new Guard<TEnumerator1, Downstream<TEnumerator1>>(ref started, in downstream);
+                            FirstValue = inner.CreateViaPush<TFirstResult, TEnumerator1, Guard<TEnumerator1, Downstream<TEnumerator1>>>(default(ChainOptions), in guard);
+                        }
+                        finally
+                        {
+                            if (!started)
+                                FirstValueEnumerator.Dispose();
+                        }
+                    }
+
+                    return true;
+                }
+                return false;
+            }
         }
     }
 

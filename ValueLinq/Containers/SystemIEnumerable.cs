@@ -270,7 +270,9 @@ public static partial class SystemIEnumerable
 
     // a container is built over as itself, through its struct enumerator where it has one; a Cistern chain is built
     // over as it is, being already its own heap enumerator; anything else is pulled through its IEnumerator<T>. Each
-    // arm is its own instantiation of the whole chain, compiled only when the arm is taken.
+    // arm is its own instantiation of the whole chain, compiled under the JIT only when the arm is taken. Native AOT
+    // compiles every arm for every builder, so there the collections with a struct enumerator are pulled through their
+    // IEnumerator<T>: kept, they were most of the size of a program rebuilding chains over IEnumerable<T>s.
     internal static TBuilt Rebuild<T, TBuilt, TBuilder>(in Node<T> node, in TBuilder builder)
         where TBuilder : IChainBuilder<T, TBuilt>, allows ref struct
     {
@@ -280,10 +282,10 @@ public static partial class SystemIEnumerable
             List<T> list                                => overList(list, in builder),
             IList<T> list                               => overIList(list, in builder),
             ValueEnumerable.IPullEnumerable<T>          => builder.Build<Node<T>, ErasedEnumerator<T, Node<T>>>(in node),
-            Queue<T> queue                              => overCollection<Queue<T>, Queue<T>.Enumerator>(queue, static q => q.GetEnumerator(), in builder),
-            Stack<T> stack                              => overCollection<Stack<T>, Stack<T>.Enumerator>(stack, static s => s.GetEnumerator(), in builder),
-            HashSet<T> hashSet                          => overCollection<HashSet<T>, HashSet<T>.Enumerator>(hashSet, static h => h.GetEnumerator(), in builder),
-            LinkedList<T> linkedList                    => overCollection<LinkedList<T>, LinkedList<T>.Enumerator>(linkedList, static l => l.GetEnumerator(), in builder),
+            Queue<T> queue when RuntimeFeature.IsDynamicCodeSupported => overCollection<Queue<T>, Queue<T>.Enumerator>(queue, static q => q.GetEnumerator(), in builder),
+            Stack<T> stack when RuntimeFeature.IsDynamicCodeSupported => overCollection<Stack<T>, Stack<T>.Enumerator>(stack, static s => s.GetEnumerator(), in builder),
+            HashSet<T> hashSet when RuntimeFeature.IsDynamicCodeSupported => overCollection<HashSet<T>, HashSet<T>.Enumerator>(hashSet, static h => h.GetEnumerator(), in builder),
+            LinkedList<T> linkedList when RuntimeFeature.IsDynamicCodeSupported => overCollection<LinkedList<T>, LinkedList<T>.Enumerator>(linkedList, static l => l.GetEnumerator(), in builder),
             _                                           => overEnumerator(in node, in builder),
         };
 
@@ -340,7 +342,9 @@ public static partial class SystemIEnumerable
             List<TSource> list  => SystemList.ExecutePush<TSource, TResult, TPushEnumerator>(list, fenum),
             // as for pull (CreateObjectDescent)
             ValueEnumerable.IPullEnumerable<TSource> p when !options.Fuse => ErasedChain.Push<TSource, TResult, TPushEnumerator>(in options, p, in fenum),
-            INode<TSource> node => HandOn(in options, node, in fenum),
+            INode<TSource> node => RuntimeFeature.IsDynamicCodeSupported
+                ? HandOn(in options, node, in fenum)
+                : ErasedChain.Push<TSource, TResult, TPushEnumerator>(in options, node, in fenum),
             ICollection<TSource> or IReadOnlyCollection<TSource> => Collection(_enumerable, fenum),
             _                   => Vanilla(_enumerable, fenum),
         };
@@ -358,11 +362,13 @@ public static partial class SystemIEnumerable
                 // any other list is read through its indexer, so no enumerator is allocated
                 IList<TSource> list => SystemIList.ExecutePush<TSource, TResult, TPushEnumerator>(list, 0, list.Count, fenum),
                 // collections whose struct enumerator IEnumerable<T>.GetEnumerator would box; over a reference type it
-                // runs as shared code, measured at twice the boxed enumerator's time pushed (and faster pulled)
+                // runs as shared code, measured at twice the boxed enumerator's time pushed (and faster pulled). Under
+                // native AOT a HashSet or LinkedList, being an ICollection<T>, is copied out (IsDirect), which there
+                // measured faster than its struct enumerator
                 Queue<TSource> q when typeof(TSource).IsValueType      => SystemEnumerableGeneric.ExecutePush<TSource, TResult, TPushEnumerator, Queue<TSource>.Enumerator>(q.GetEnumerator(), fenum),
                 Stack<TSource> s when typeof(TSource).IsValueType      => SystemEnumerableGeneric.ExecutePush<TSource, TResult, TPushEnumerator, Stack<TSource>.Enumerator>(s.GetEnumerator(), fenum),
-                HashSet<TSource> h when typeof(TSource).IsValueType    => SystemEnumerableGeneric.ExecutePush<TSource, TResult, TPushEnumerator, HashSet<TSource>.Enumerator>(h.GetEnumerator(), fenum),
-                LinkedList<TSource> l when typeof(TSource).IsValueType => SystemEnumerableGeneric.ExecutePush<TSource, TResult, TPushEnumerator, LinkedList<TSource>.Enumerator>(l.GetEnumerator(), fenum),
+                HashSet<TSource> h when typeof(TSource).IsValueType && RuntimeFeature.IsDynamicCodeSupported    => SystemEnumerableGeneric.ExecutePush<TSource, TResult, TPushEnumerator, HashSet<TSource>.Enumerator>(h.GetEnumerator(), fenum),
+                LinkedList<TSource> l when typeof(TSource).IsValueType && RuntimeFeature.IsDynamicCodeSupported => SystemEnumerableGeneric.ExecutePush<TSource, TResult, TPushEnumerator, LinkedList<TSource>.Enumerator>(l.GetEnumerator(), fenum),
                 _ => Vanilla(enumerable, fenum),
             };
         }
@@ -397,9 +403,10 @@ public static partial class SystemIEnumerable
             BatchKindsExtensions.ColdRequires(collection.Count, IsDirect(collection));
 
         // over a reference type the struct enumerator runs as shared code, measured slower than the boxed one, so the
-        // collection is read as one without
+        // collection is read as one without; likewise under native AOT
         static bool IsDirect(ICollection<TSource> collection) =>
             typeof(TSource).IsValueType
+            && RuntimeFeature.IsDynamicCodeSupported
             && collection is Queue<TSource> or Stack<TSource> or HashSet<TSource> or LinkedList<TSource>;
 
         static TResult PushCollection(ICollection<TSource> collection, TPushEnumerator fenum)

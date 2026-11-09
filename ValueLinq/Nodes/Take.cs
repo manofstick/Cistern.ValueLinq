@@ -36,11 +36,14 @@ public static partial class Take
             return HandleSkipTake(request.Skip, request.Take, ref response);
         }
 
-        // any other request is put to the source re-sliced, where it can be
+        // any other request is put to the source re-sliced, where it can be; only a Concat, and a Where over a span
+        // (MaterialiseList), answer the Materialise requests, and a source re-sliced is never either, so they are declined
+        // without building it (tested here, where native AOT's scanner folds it)
         private bool Forward<TRequest, TRequestResult>(in TRequest request, [MaybeNullWhen(false)] out TRequestResult result)
             where TRequest : notnull
         {
-            if (!Optimizations.Materialise.Is<TRequest>()
+            if (typeof(TRequest) != typeof(Optimizations.MaterialiseArray)
+                && typeof(TRequest) != typeof(Optimizations.MaterialiseList)
                 && Optimizations.SkipTake.Try<T, NodeT>(ref _nodeT, 0, _count, out var node))
             {
                 return node.TryPushOptimization<TRequest, TRequestResult>(in request, out result);
@@ -85,8 +88,13 @@ public static partial class Take
 
         TPushResult INode<T>.CreateViaPush<TPushResult, TPushEnumerator, TPushFiller>(in ChainOptions options, in TPushFiller filler)
         {
+            // the struct, as Empty is an INode<T> whose CreateViaPush native AOT resolves against every node type
             if (_count <= 0)
-                return CisternEmpty.Node<T>.Empty.CreateViaPush<TPushResult, TPushEnumerator, TPushFiller>(in options, in filler);
+            {
+                var empty = new CisternEmpty.Node<T>();
+
+                return Helper.CreateViaPush<CisternEmpty.Node<T>, T, TPushResult, TPushEnumerator, TPushFiller>(in options, in empty, in filler);
+            }
 
             if (SystemArray.TryPushSlice<T, NodeT, TPushResult, TPushEnumerator, TPushFiller>(in _nodeT, 0, _count, in filler, out var sliced))
                 return sliced;
@@ -124,13 +132,6 @@ public static partial class Take
 
         static bool IPullEnumerator<T>.PreferRebuilt => TInEnumerator.PreferRebuilt || typeof(TInEnumerator).IsAssignableTo(typeof(Optimizations.IPullOptimizationMergeSkipTake<T>));
 
-        static TBuilt IPullEnumerator<T>.Rebuild<TOwnNode, TBuilt, TBuilder>(in TOwnNode node, in TBuilder builder)
-        {
-            ref readonly var own = ref ChainBuilder.As<TOwnNode, Node<T, NodeT>>(in node);
-            var above = new ChainBuilder<T, TBuilt, TBuilder>(own._count, in builder);
-            return TInEnumerator.Rebuild<NodeT, TBuilt, ChainBuilder<T, TBuilt, TBuilder>>(in own._nodeT, in above);
-        }
-
         public void Dispose()
         {
             if (_count != SourceNotCreated)
@@ -150,26 +151,14 @@ public static partial class Take
     }
 
     // rebuilds the take over the node that comes back up, merged into it where that node is a buffering node's window
-    internal readonly ref struct ChainBuilder<T, TBuilt, TBuilder>
-        : IChainBuilder<T, TBuilt>
-        where TBuilder : IChainBuilder<T, TBuilt>, allows ref struct
+    readonly ref partial struct ChainBuilder<T, TBuilt, TBuilder>
     {
-        private readonly int _count;
-        private readonly ref readonly ErasedRef _builder;
-
-        public ChainBuilder(int count, in TBuilder builder)
-        {
-            _count = count;
-            _builder = ref Erase.Ref(in builder);
-        }
-
         TBuilt IChainBuilder<T, TBuilt>.Build<TNode, TEnumerator>(in TNode node)
         {
-            ref readonly var builder = ref Erase.Deref<TBuilder>(in _builder);
-            if (TEnumerator.TryPullOptimization<Optimizations.MergeSkipTake, TNode, TBuilt, TBuilder>(new(0, _count), in node, in builder, out var merged))
+            if (TEnumerator.TryPullOptimization<Optimizations.MergeSkipTake, TNode, TBuilt, TBuilder>(new(0, _count), in node, in GetBuilder(), out var merged))
                 return merged;
 
-            return builder.Build<Node<T, TNode>, Pull<T, TNode, TEnumerator>>(new Node<T, TNode> { _nodeT = node, _count = _count });
+            return BuildDefault<TNode, TEnumerator>(in node);
         }
     }
 

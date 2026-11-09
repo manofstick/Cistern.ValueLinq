@@ -34,102 +34,17 @@ public static partial class AppendPrepend
         internal readonly Node<T, NodeT> Append(T element) => new(in _nodeT, _elements.Append(element));
         internal readonly Node<T, NodeT> Prepend(T element) => new(in _nodeT, _elements.Prepend(element));
 
-        public void GetCountInformation(out CountInformation info)
-        {
-            _nodeT.GetCountInformation(out info);
-            if (info.MaximumLength.HasValue)
-                info.MaximumLength = info.MaximumLength.Value + _elements.Count;
-        }
+        public void GetCountInformation(out CountInformation info) => Answers.GetCountInformation(ref _nodeT, in _elements, out info);
 
-        private bool Count(in Optimizations.Count request, out int response)
-        {
-            if (!request.DryRun)
-            {
-                response = checked(NodeImpl.Count<T, NodeT>(in _nodeT, request.IgnorePotentialSideEffects) + _elements.Count);
-                return true;
-            }
+        private bool Count(in Optimizations.Count request, out int response) => Answers.Count(ref _nodeT, in _elements, in request, out response);
 
-            if (NodeImpl.TryGetNonEnumeratedCount<T, NodeT>(in _nodeT, out var sourceCount)
-                && (long)sourceCount + _elements.Count <= int.MaxValue)
-            {
-                response = sourceCount + _elements.Count;
-                return true;
-            }
+        private bool Contains(in Optimizations.Contains<T> request, out bool response) => Answers.Contains(ref _nodeT, in _elements, in request, out response);
 
-            response = default;
-            return false;
-        }
+        private bool CopyTo(in Optimizations.CopyTo<T> request, out int response) => Answers.CopyTo(ref _nodeT, in _elements, in request, out response);
 
-        // the added elements are compared first and the source then asked in this node's place, as System.Linq's
-        // AppendPrepend asks it (a collection's own lookup)
-        private bool Contains(in Optimizations.Contains<T> request, out bool response)
-        {
-            var value = request.Value;
-            for (var i = 0; i < _elements.PrependCount; ++i)
-            {
-                if (EqualityComparer<T>.Default.Equals(value, _elements.GetPrepended(i)))
-                {
-                    response = true;
-                    return true;
-                }
-            }
-            for (var i = 0; i < _elements.AppendCount; ++i)
-            {
-                if (EqualityComparer<T>.Default.Equals(value, _elements.GetAppended(i)))
-                {
-                    response = true;
-                    return true;
-                }
-            }
+        private bool Reverse(in Optimizations.Reverse request, out NodeContainer<T> response) => Answers.Reverse(ref _nodeT, in _elements, out response);
 
-            response = NodeImpl.Contains<T, NodeT>(_nodeT, value);
-            return true;
-        }
-
-        // the copy follows a dry run that answered, so the source answers both too
-        private bool CopyTo(in Optimizations.CopyTo<T> request, out int response)
-        {
-            if (request.IsDryRun)
-            {
-                if (Optimizations.CopyTo.TryGetCount<T, NodeT>(ref _nodeT, out var count) && (long)count + _elements.Count <= int.MaxValue)
-                {
-                    response = count + _elements.Count;
-                    return true;
-                }
-
-                response = default;
-                return false;
-            }
-
-            var span = request.Span;
-            var prependCount = _elements.PrependCount;
-            for (var i = 0; i < prependCount; ++i)
-                span[i] = _elements.GetPrepended(i);
-
-            var sourceCount = Optimizations.CopyTo.Copy<T, NodeT>(ref _nodeT, request.Advance(prependCount));
-
-            var appendsStart = prependCount + sourceCount;
-            for (var i = 0; i < _elements.AppendCount; ++i)
-                span[appendsStart + i] = _elements.GetAppended(i);
-
-            response = sourceCount + _elements.Count;
-            return true;
-        }
-
-        // the reversal of a source that reverses itself, with the ends swapped and each reversed; a boxed node in
-        // place of the array the reversal would otherwise be buffered into
-        private bool Reverse(in Optimizations.Reverse request, out NodeContainer<T> response)
-        {
-            if (Optimizations.Reverse.Try<T, NodeT>(ref _nodeT, out var reversedSource))
-            {
-                Unsafe.SkipInit(out response);
-                response.SetNode(new Node<T, NodeContainerNode<T>>(new NodeContainerNode<T>(in reversedSource), _elements.Reversed()));
-                return true;
-            }
-
-            response = default;
-            return false;
-        }
+        private bool ElementAt(in Optimizations.ElementAt request, out (bool, T) response) => Answers.ElementAt(ref _nodeT, in _elements, in request, out response);
 
         // a slice taking nothing is empty; one skipping nothing is left to the Push path, as a take alone always was;
         // otherwise the skip is answered as below, and a take over it is a Take node over the boxed answer
@@ -177,7 +92,7 @@ public static partial class AppendPrepend
             Unsafe.SkipInit(out container);
             if (inSource < sourceLength)
             {
-                container.SetNode(new Node<T, Skip.Node<T, NodeT>>(new Skip.Node<T, NodeT>(in _nodeT, inSource), _elements.AppendsFrom(0)));
+                container.SetNode(new Sliced<T, NodeT>(in _nodeT, inSource, _elements.AppendsFrom(0)));
             }
             else if (info.PotentialSideEffects)
             {
@@ -192,81 +107,6 @@ public static partial class AppendPrepend
                 else
                     container.SetNode(new Node<T, CisternEmpty.Node<T>>(new CisternEmpty.Node<T>(), _elements.AppendsFrom((int)inAppends)));
             }
-
-            return true;
-        }
-
-        // an index in the prepends or appends is answered here and one in the source is passed to it translated; one
-        // the source finds past its end needs the source's length to land in the other end, and where that length will
-        // not be known it is left to the container path
-        private bool ElementAt(in Optimizations.ElementAt request, out (bool, T) response)
-        {
-            var index = request.Index;
-            var prependCount = _elements.PrependCount;
-            var appendCount = _elements.AppendCount;
-
-            if (!index.IsFromEnd)
-            {
-                if (index.Value < prependCount)
-                    return Answer(true, _elements.GetPrepended(index.Value), out response);
-
-                var inSource = index.Value - prependCount;
-                if (!TryElementAtInSource(new Index(inSource), appendCount > 0, out var sourceLength, out response))
-                    return false;
-                if (response.Item1)
-                    return true;
-
-                var inAppends = inSource - sourceLength;
-                return (uint)inAppends < (uint)appendCount
-                    ? Answer(true, _elements.GetAppended(inAppends), out response)
-                    : Answer(false, default!, out response);
-            }
-
-            if (index.Value == 0)
-                return Answer(false, default!, out response);
-
-            if (index.Value <= appendCount)
-                return Answer(true, _elements.GetAppended(appendCount - index.Value), out response);
-
-            var fromSourceEnd = index.Value - appendCount;
-            if (!TryElementAtInSource(new Index(fromSourceEnd, true), prependCount > 0, out var length, out response))
-                return false;
-            if (response.Item1)
-                return true;
-
-            var inPrepends = prependCount - (fromSourceEnd - length);
-            return (uint)inPrepends < (uint)prependCount
-                ? Answer(true, _elements.GetPrepended(inPrepends), out response)
-                : Answer(false, default!, out response);
-        }
-
-        private static bool Answer(bool found, T element, out (bool, T) response)
-        {
-            response = (found, element);
-            return true;
-        }
-
-        // the source's answer, with its length where it has no such element and the other end's elements need it. The
-        // source answering may run user code, so whether that length will be known is settled before it is asked: known
-        // already, or no element at its first or last, which is an empty source
-        private bool TryElementAtInSource(Index index, bool lengthNeeded, out int sourceLength, out (bool, T) response)
-        {
-            sourceLength = 0;
-            _nodeT.GetCountInformation(out var info);
-            var knownLength = info.IsStale ? null : info.ActualSize;
-            if (lengthNeeded
-                && knownLength is null
-                && index.Value != (index.IsFromEnd ? 1 : 0))
-            {
-                response = default;
-                return false;
-            }
-
-            if (!_nodeT.TryPushOptimization<Optimizations.ElementAt, (bool, T)>(new Optimizations.ElementAt(index), out response))
-                return false;
-
-            if (!response.Item1)
-                sourceLength = knownLength ?? 0;
 
             return true;
         }
@@ -416,6 +256,273 @@ public static partial class AppendPrepend
                 default:
                     return false;
             }
+        }
+    }
+
+    // the answer to a skip inside the source: the source skipped, then the appends. A further skip is composed into its
+    // count, and nothing here is built as a Node over the skipped source, as ILC compiles a SkipTake answer for every
+    // node type in a program that asks one through shared code, and that Node's would build a Sliced one Skip deeper
+    internal readonly struct Sliced<T, NodeT>
+        : INode<T>
+        where NodeT : INode<T>
+    {
+        private readonly NodeT _nodeT;
+        private readonly long _skip;
+        private readonly Elements<T> _appends;
+
+        public Sliced(in NodeT nodeT, long skip, in Elements<T> appends)
+        {
+            _nodeT = nodeT;
+            _skip = skip;
+            _appends = appends;
+        }
+
+        private Skip.Node<T, NodeT> Skipped => new(in _nodeT, _skip);
+
+        public void GetCountInformation(out CountInformation info)
+        {
+            var skipped = Skipped;
+
+            Answers.GetCountInformation(ref skipped, in _appends, out info);
+        }
+
+        public bool TryPushOptimization<TRequest, TRequestResult>(in TRequest request, [MaybeNullWhen(false)] out TRequestResult result)
+            where TRequest : notnull
+        {
+            var skipped = Skipped;
+
+            if (typeof(TRequest) == typeof(Optimizations.SkipTake))
+                return SkipTake(in Optimizations.Request.As<TRequest, Optimizations.SkipTake>(in request), out Optimizations.Request.Result<TRequestResult, NodeContainer<T>>(out result));
+
+            if (typeof(TRequest) == typeof(Optimizations.Count))
+                return Answers.Count(ref skipped, in _appends, in Optimizations.Request.As<TRequest, Optimizations.Count>(in request), out Optimizations.Request.Result<TRequestResult, int>(out result));
+
+            if (typeof(TRequest) == typeof(Optimizations.Contains<T>))
+                return Answers.Contains(ref skipped, in _appends, in Optimizations.Request.As<TRequest, Optimizations.Contains<T>>(in request), out Optimizations.Request.Result<TRequestResult, bool>(out result));
+
+            if (typeof(TRequest) == typeof(Optimizations.CopyTo<T>))
+                return Answers.CopyTo(ref skipped, in _appends, in Optimizations.Request.As<TRequest, Optimizations.CopyTo<T>>(in request), out Optimizations.Request.Result<TRequestResult, int>(out result));
+
+            if (typeof(TRequest) == typeof(Optimizations.Reverse))
+                return Answers.Reverse(ref skipped, in _appends, out Optimizations.Request.Result<TRequestResult, NodeContainer<T>>(out result));
+
+            if (typeof(TRequest) == typeof(Optimizations.ElementAt))
+                return Answers.ElementAt(ref skipped, in _appends, in Optimizations.Request.As<TRequest, Optimizations.ElementAt>(in request), out Optimizations.Request.Result<TRequestResult, (bool, T)>(out result));
+
+            result = default;
+            return false;
+        }
+
+        // composed with this skip and put to the node it was answered for, which answers a skip inside its source with
+        // another Sliced over the same source
+        private bool SkipTake(in Optimizations.SkipTake request, out NodeContainer<T> response)
+        {
+            // a take alone is left to the push, as AppendPrepend leaves it: answered, the asker would ask again
+            if (request.Skip == 0)
+            {
+                response = default;
+                return false;
+            }
+
+            Optimizations.SkipTake.Compose(_skip, long.MaxValue, request.Skip, request.Take, out var skip, out var take);
+
+            var whole = new Node<T, NodeT>(in _nodeT, in _appends);
+
+            var answered = Optimizations.SkipTake.Try<T, Node<T, NodeT>>(ref whole, skip, take, out response);
+            return answered;
+        }
+
+        // as Node pushes a source with no prepends
+        TPushResult INode<T>.CreateViaPush<TPushResult, TPushEnumerator, TPushFiller>(in ChainOptions options, in TPushFiller filler)
+        {
+            var skipped = Skipped;
+            var appendsFiller = new Filler<T, TPushEnumerator, TPushFiller>(in _appends, in filler);
+
+            var pushed = Helper.CreateViaPush<Skip.Node<T, NodeT>, T, TPushResult, Push<T, TPushEnumerator>, Filler<T, TPushEnumerator, TPushFiller>>(in options, in skipped, in appendsFiller);
+            return pushed;
+        }
+    }
+
+    // the answers of a source with elements added, for Node and for Sliced
+    private static class Answers
+    {
+        public static void GetCountInformation<T, TSource>(ref TSource source, in Elements<T> elements, out CountInformation info)
+            where TSource : INode<T>
+        {
+            source.GetCountInformation(out info);
+            if (info.MaximumLength.HasValue)
+                info.MaximumLength = info.MaximumLength.Value + elements.Count;
+        }
+
+        public static bool Count<T, TSource>(ref TSource source, in Elements<T> elements, in Optimizations.Count request, out int response)
+            where TSource : INode<T>
+        {
+            if (!request.DryRun)
+            {
+                response = checked(NodeImpl.Count<T, TSource>(in source, request.IgnorePotentialSideEffects) + elements.Count);
+                return true;
+            }
+
+            if (NodeImpl.TryGetNonEnumeratedCount<T, TSource>(in source, out var sourceCount)
+                && (long)sourceCount + elements.Count <= int.MaxValue)
+            {
+                response = sourceCount + elements.Count;
+                return true;
+            }
+
+            response = default;
+            return false;
+        }
+
+        // the added elements are compared first and the source then asked in this node's place, as System.Linq's
+        // AppendPrepend asks it (a collection's own lookup)
+        public static bool Contains<T, TSource>(ref TSource source, in Elements<T> elements, in Optimizations.Contains<T> request, out bool response)
+            where TSource : INode<T>
+        {
+            var value = request.Value;
+            for (var i = 0; i < elements.PrependCount; ++i)
+            {
+                if (EqualityComparer<T>.Default.Equals(value, elements.GetPrepended(i)))
+                {
+                    response = true;
+                    return true;
+                }
+            }
+            for (var i = 0; i < elements.AppendCount; ++i)
+            {
+                if (EqualityComparer<T>.Default.Equals(value, elements.GetAppended(i)))
+                {
+                    response = true;
+                    return true;
+                }
+            }
+
+            response = NodeImpl.Contains<T, TSource>(source, value);
+            return true;
+        }
+
+        // the copy follows a dry run that answered, so the source answers both too
+        public static bool CopyTo<T, TSource>(ref TSource source, in Elements<T> elements, in Optimizations.CopyTo<T> request, out int response)
+            where TSource : INode<T>
+        {
+            if (request.IsDryRun)
+            {
+                if (Optimizations.CopyTo.TryGetCount<T, TSource>(ref source, out var count) && (long)count + elements.Count <= int.MaxValue)
+                {
+                    response = count + elements.Count;
+                    return true;
+                }
+
+                response = default;
+                return false;
+            }
+
+            var span = request.Span;
+            var prependCount = elements.PrependCount;
+            for (var i = 0; i < prependCount; ++i)
+                span[i] = elements.GetPrepended(i);
+
+            var sourceCount = Optimizations.CopyTo.Copy<T, TSource>(ref source, request.Advance(prependCount));
+
+            var appendsStart = prependCount + sourceCount;
+            for (var i = 0; i < elements.AppendCount; ++i)
+                span[appendsStart + i] = elements.GetAppended(i);
+
+            response = sourceCount + elements.Count;
+            return true;
+        }
+
+        // the reversal of a source that reverses itself, with the ends swapped and each reversed; a boxed node in
+        // place of the array the reversal would otherwise be buffered into
+        public static bool Reverse<T, TSource>(ref TSource source, in Elements<T> elements, out NodeContainer<T> response)
+            where TSource : INode<T>
+        {
+            if (Optimizations.Reverse.Try<T, TSource>(ref source, out var reversedSource))
+            {
+                Unsafe.SkipInit(out response);
+                response.SetNode(new Node<T, NodeContainerNode<T>>(new NodeContainerNode<T>(in reversedSource), elements.Reversed()));
+                return true;
+            }
+
+            response = default;
+            return false;
+        }
+
+        // an index in the prepends or appends is answered here and one in the source is passed to it translated; one
+        // the source finds past its end needs the source's length to land in the other end, and where that length will
+        // not be known it is left to the container path
+        public static bool ElementAt<T, TSource>(ref TSource source, in Elements<T> elements, in Optimizations.ElementAt request, out (bool, T) response)
+            where TSource : INode<T>
+        {
+            var index = request.Index;
+            var prependCount = elements.PrependCount;
+            var appendCount = elements.AppendCount;
+
+            if (!index.IsFromEnd)
+            {
+                if (index.Value < prependCount)
+                    return Answer(true, elements.GetPrepended(index.Value), out response);
+
+                var inSource = index.Value - prependCount;
+                if (!TryElementAtInSource(ref source, new Index(inSource), appendCount > 0, out var sourceLength, out response))
+                    return false;
+                if (response.Item1)
+                    return true;
+
+                var inAppends = inSource - sourceLength;
+                return (uint)inAppends < (uint)appendCount
+                    ? Answer(true, elements.GetAppended(inAppends), out response)
+                    : Answer(false, default!, out response);
+            }
+
+            if (index.Value == 0)
+                return Answer(false, default!, out response);
+
+            if (index.Value <= appendCount)
+                return Answer(true, elements.GetAppended(appendCount - index.Value), out response);
+
+            var fromSourceEnd = index.Value - appendCount;
+            if (!TryElementAtInSource(ref source, new Index(fromSourceEnd, true), prependCount > 0, out var length, out response))
+                return false;
+            if (response.Item1)
+                return true;
+
+            var inPrepends = prependCount - (fromSourceEnd - length);
+            return (uint)inPrepends < (uint)prependCount
+                ? Answer(true, elements.GetPrepended(inPrepends), out response)
+                : Answer(false, default!, out response);
+        }
+
+        private static bool Answer<T>(bool found, T element, out (bool, T) response)
+        {
+            response = (found, element);
+            return true;
+        }
+
+        // the source's answer, with its length where it has no such element and the other end's elements need it. The
+        // source answering may run user code, so whether that length will be known is settled before it is asked: known
+        // already, or no element at its first or last, which is an empty source
+        private static bool TryElementAtInSource<T, TSource>(ref TSource source, Index index, bool lengthNeeded, out int sourceLength, out (bool, T) response)
+            where TSource : INode<T>
+        {
+            sourceLength = 0;
+            source.GetCountInformation(out var info);
+            var knownLength = info.IsStale ? null : info.ActualSize;
+            if (lengthNeeded
+                && knownLength is null
+                && index.Value != (index.IsFromEnd ? 1 : 0))
+            {
+                response = default;
+                return false;
+            }
+
+            if (!source.TryPushOptimization<Optimizations.ElementAt, (bool, T)>(new Optimizations.ElementAt(index), out response))
+                return false;
+
+            if (!response.Item1)
+                sourceLength = knownLength ?? 0;
+
+            return true;
         }
     }
 

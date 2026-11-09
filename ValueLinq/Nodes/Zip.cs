@@ -18,7 +18,6 @@ public static partial class Zip
         where NodeUEnumerator : struct, IPullEnumerator<U>, INodeEnumerator<NodeU, NodeUEnumerator>
         where TSelector : struct, ISelector<T, U, TResult>
     {
-        // POTENTIAL OPTIMIZATION: SkipTake and Reverse for a selector with no side effects, as this node over both sources' slices (each cut to the shorter length to reverse), which needs a pull enumerator over NodeContainerNode<U>
         internal NodeT _nodeT;
         internal NodeU _nodeU;
         internal TSelector _selector;
@@ -299,7 +298,8 @@ public static partial class Zip
         public TResult Current => _selector.Invoke(_enumerator1.Current, _enumerator2.Current);
     }
 
-    readonly ref struct FirstChainBuilder<T, U, TResult, NodeU, NodeUEnumerator, TSelector, TBuilt, TBuilder>
+    [ChainBuilder]
+    readonly ref partial struct FirstChainBuilder<T, U, TResult, NodeU, NodeUEnumerator, TSelector, TBuilt, TBuilder>
         : IChainBuilder<T, TBuilt>
         where NodeU : INode<U>
         where NodeUEnumerator : struct, IPullEnumerator<U>, INodeEnumerator<NodeU, NodeUEnumerator>
@@ -308,24 +308,17 @@ public static partial class Zip
     {
         private readonly ref readonly NodeU _nodeU;
         private readonly TSelector _selector;
-        private readonly ref readonly ErasedRef _builder;
-
-        public FirstChainBuilder(in NodeU nodeU, TSelector selector, in TBuilder builder)
-        {
-            _nodeU = ref nodeU;
-            _selector = selector;
-            _builder = ref Erase.Ref(in builder);
-        }
 
         TBuilt IChainBuilder<T, TBuilt>.Build<TNode, TEnumerator>(in TNode node)
         {
-            var above = new SecondChainBuilder<T, U, TResult, TNode, TEnumerator, TSelector, TBuilt, TBuilder>(in node, _selector, in Erase.Deref<TBuilder>(in _builder));
+            var above = new SecondChainBuilder<T, U, TResult, TNode, TEnumerator, TSelector, TBuilt, TBuilder>(in node, _selector, in GetBuilder());
 
             return NodeUEnumerator.Rebuild<NodeU, TBuilt, SecondChainBuilder<T, U, TResult, TNode, TEnumerator, TSelector, TBuilt, TBuilder>>(in _nodeU, in above);
         }
     }
 
-    readonly ref struct SecondChainBuilder<T, U, TResult, NodeT, TSourceEnumerator, TSelector, TBuilt, TBuilder>
+    [ChainBuilder]
+    readonly ref partial struct SecondChainBuilder<T, U, TResult, NodeT, TSourceEnumerator, TSelector, TBuilt, TBuilder>
         : IChainBuilder<U, TBuilt>
         where NodeT : INode<T>
         where TSourceEnumerator : struct, IPullEnumerator<T>, INodeEnumerator<NodeT, TSourceEnumerator>
@@ -334,20 +327,12 @@ public static partial class Zip
     {
         private readonly ref readonly NodeT _nodeT;
         private readonly TSelector _selector;
-        private readonly ref readonly ErasedRef _builder;
-
-        public SecondChainBuilder(in NodeT nodeT, TSelector selector, in TBuilder builder)
-        {
-            _nodeT = ref nodeT;
-            _selector = selector;
-            _builder = ref Erase.Ref(in builder);
-        }
 
         TBuilt IChainBuilder<U, TBuilt>.Build<TNode, TEnumerator>(in TNode node)
         {
             var zip = new Node<T, U, TResult, NodeT, TNode, TEnumerator, TSelector>(in _nodeT, in node, _selector);
 
-            var built = Erase.Deref<TBuilder>(in _builder).Build<Node<T, U, TResult, NodeT, TNode, TEnumerator, TSelector>, Pull<T, U, TResult, NodeT, TNode, TEnumerator, TSelector, TSourceEnumerator>>(in zip);
+            var built = GetBuilder().Build<Node<T, U, TResult, NodeT, TNode, TEnumerator, TSelector>, Pull<T, U, TResult, NodeT, TNode, TEnumerator, TSelector, TSourceEnumerator>>(in zip);
 
             return built;
         }

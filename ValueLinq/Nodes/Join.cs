@@ -39,7 +39,6 @@ public static partial class Join
         private ChainOptions _options;
         private Table<TKey, TInner>? _table;
 
-        // POTENTIAL OPTIMIZATION: a ProcessBatch running the outer span against a local copy of the downstream, as Select.Push.ProcessBatch does, each outer element's matches pushed into the copy
         public bool ProcessNext(TOuter input)
         {
             // inner is read once outer has an element, and an empty table ends the join before any outer key is taken, as System.Linq's does

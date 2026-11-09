@@ -113,6 +113,16 @@ namespace Cistern.ValueLinq
     sealed class AggregatorAttribute : Attribute { }
 
     /// <summary>
+    /// On a hand-written chain builder, a readonly ref partial struct declaring its fields, a TBuilder parameter (the
+    /// builder it builds into) and Build. Written here: _builder; a constructor taking each field in declaration order
+    /// (a ref readonly one by in) and then the builder; and GetBuilder, the builder read back. An [Operator]'s own
+    /// builder is completed by a partial ChainBuilder in its class writing Build, which may call the generated
+    /// BuildDefault, the node rebuilt as it was.
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Struct)]
+    sealed class ChainBuilderAttribute : Attribute { }
+
+    /// <summary>
     /// On a field of an [Operator] node: Push and Pull each hold a copy of it, written at fill or create time.
     /// </summary>
     [AttributeUsage(AttributeTargets.Field)]

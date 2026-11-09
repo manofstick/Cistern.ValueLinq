@@ -52,7 +52,9 @@ one of them). A cold batch offers `ColdSpan` as an alternative only for a collec
 `IEnumerator<T>`: over `HashSet`, `Queue`, `Stack` and `LinkedList` of a value type, whose struct enumerator is called
 directly, the copy is a second pass and measured slower. Over a reference type those struct enumerators run as shared
 code and measured at twice the boxed enumerator's time pushed, so the push takes them only for a value type (pulled
-they are faster, and kept). A chain behind an erased sink is asked at run time (`PushSink.Takes`).
+they are faster, and kept). Under native AOT a `HashSet` or `LinkedList` is copied instead, which there measured faster,
+and a rebuilt chain pulls all four through their `IEnumerator<T>`, as AOT compiles every arm of `Rebuild` for every
+builder. A chain behind an erased sink is asked at run time (`PushSink.Takes`).
 
 ### Pull
 
@@ -208,6 +210,12 @@ operator's other types after, named through the class from outside (`Nodes.Group
   `[Forwarder]`; any other pull enumerator takes `[Puller]` and writes its state, `MoveNext`, `Current` and, if it
   enumerates a node, a private static `Create(in TNode node)`. `IPullEnumerator` has no default members, so an
   enumerator none of the three attributes covers fails to compile.
+- A hand-written chain builder takes `[ChainBuilder]` and declares its fields, a `TBuilder` parameter and `Build`; the
+  generator writes `_builder`, the constructor (the fields in declaration order, then the builder) and `GetBuilder()`.
+  An `[Operator]`'s own builder is generated whole unless its `Pull` writes `Rebuild`; a partial `ChainBuilder` in the
+  operator's class writing `Build` replaces only that, and may fall back to the generated `BuildDefault`. Every struct
+  implementing `IPushFiller` or `IChainBuilder` is `readonly` (`CVL0001`), as `Erase.Deref` hands it back by
+  `ref readonly` and a call on a mutable struct through it runs on a copy.
 
 The chain interfaces' members name their type parameters `TryPushOptimization<TRequest, TRequestResult>`,
 `CreateViaPush<TPushResult, TPushEnumerator, TPushFiller>`, `GetResult<TPushResult>`, `Rebuild<TOwnNode, TBuilt,
@@ -231,8 +239,7 @@ copy an exception discards; one writing none gets an empty one generated (a hand
 ### Generated wrappers
 
 The extension methods over the source types are T4 output (`ValueLinq/EnumerableWrappers/*.tt`; `Collections.tth`
-lists the collection types), generated into `obj/t4/` by the build and not checked in. `dotnet-t4` compiles a template
-with the SDK of the default .NET install, which must therefore exist. An overload that needs hand-written logic is
+lists the collection types), generated into `ValueLinq/Generated/` by the build and ignored by git. An overload that needs hand-written logic is
 removed from the template's table and written in the matching `Enumerable.*.cs` partial. `ValueEnumerable`'s extension
 methods are hand-written in `ValueEnumerable/ValueEnumerable.cs`; `ValueEnumerable/ExtensionFunctions.tt` is commented
 out and generates nothing.

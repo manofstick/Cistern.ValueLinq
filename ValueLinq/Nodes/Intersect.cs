@@ -46,7 +46,6 @@ public static partial class Intersect
                 _set = new HashSet<TKey>(_second, _comparer);
         }
 
-        // POTENTIAL OPTIMIZATION: a ProcessBatch running the span against a local copy of the downstream, as Where.Push.ProcessElements does
         public bool ProcessNext(TElement input)
         {
             var key = _keySelector.Invoke(input);

@@ -99,9 +99,6 @@ namespace Cistern.ValueLinq
                 }
             }
 
-            // POTENTIAL OPTIMIZATION: new request LongCount: the Count request with a long result, answered by the
-            // nodes that answer Count (a Concat or SelectMany adding its parts, a collection its Count), so a chain of
-            // unbounded length is counted without a push
             return inner.CreateViaPush<long, Aggregation.LongCount<T>, Construct<Aggregation.LongCount<T>, Aggregation.LongCount<T>.Args>>(default(ChainOptions), new Construct<Aggregation.LongCount<T>, Aggregation.LongCount<T>.Args>(default));
         }
 
@@ -762,10 +759,6 @@ namespace Cistern.ValueLinq
             if (predicate == null)
                 throw new ArgumentNullException(nameof(predicate));
 
-            // POTENTIAL OPTIMIZATION: new request FirstMatch: the first element matching a predicate, as (found,
-            // element), answered by an OrderBy with one scan of its source for the least matching element (the
-            // earliest among equal keys, keeping the sort's stability) instead of sorting it all; the same request
-            // would serve FirstOrDefault(predicate) and First(predicate)
             return inner.CreateViaPush<T, FirstOrDefaultPredicate<T>, Construct<FirstOrDefaultPredicate<T>, FirstOrDefaultPredicate<T>.Args>>(default(ChainOptions), new Construct<FirstOrDefaultPredicate<T>, FirstOrDefaultPredicate<T>.Args>(new FirstOrDefaultPredicate<T>.Args(predicate, defaultValue)));
         }
 
@@ -793,13 +786,6 @@ namespace Cistern.ValueLinq
             return inner.CreateViaPush<T?, SingleOrDefaultPredicate<T>, Construct<SingleOrDefaultPredicate<T>, SingleOrDefaultPredicate<T>.Args>>(default(ChainOptions), new Construct<SingleOrDefaultPredicate<T>, SingleOrDefaultPredicate<T>.Args>(new SingleOrDefaultPredicate<T>.Args(predicate)));
         }
 
-        // POTENTIAL OPTIMIZATION: new request NonEnumeratedSingle: whether the chain holds no element, one, or more,
-        // answered without running anything; a collection answers from its Count (System.Linq's IList<T> path, which
-        // throws for a count above one without enumerating), and OrderBy, Reverse and Shuffle, whose order does not
-        // change the answer, forward it to their source where nothing they run could throw (an OrderBy's key selector
-        // runs over every element today, so its exceptions are part of the answer). Count information alone does not
-        // do it: an OrderBy reports its source's length with no side effects, so a throwing key selector would give
-        // way to "more than one element"
         internal static T SingleOrDefault<T, Inner>(in Inner inner, T defaultValue)
             where Inner : INode<T> =>
             inner.CreateViaPush<T, SingleOrDefault<T>, Construct<SingleOrDefault<T>, SingleOrDefault<T>.Args>>(default(ChainOptions), new Construct<SingleOrDefault<T>, SingleOrDefault<T>.Args>(new SingleOrDefault<T>.Args(defaultValue)));
@@ -944,15 +930,9 @@ namespace Cistern.ValueLinq
         internal static long    MinLong<Inner>(in Inner inner) where Inner : INode<long>     => inner.CreateViaPush<long,    MinLong, Construct<MinLong, MinLong.Args>>(default(ChainOptions), new Construct<MinLong, MinLong.Args>(new MinLong.Args(true)));
         internal static T?      Min<T, Inner>(in Inner inner) where Inner : INode<T>        => inner.CreateViaPush<T?,      Min<T>, Construct<Min<T>, Min<T>.Args>>(default(ChainOptions), new Construct<Min<T>, Min<T>.Args>(new Min<T>.Args(true)));
 
-        // POTENTIAL OPTIMIZATION: new request Extremum: the least (or greatest) element under a given comparer, as found
-        // and element, answered without a scan where the chain knows it: Repeat its element, Range its first (or last)
-        // under Comparer<int>.Default, an OrderBy on the identity key under the same comparer its first (or last)
-        // element by one selection; forwarded by Reverse and Shuffle, whose order does not change the answer. It would
-        // serve Max(comparer) from the other end and Min()/Max() over a generic T with the default comparer
         internal static T? Min<T, Inner>(in Inner inner, IComparer<T>? comparer) where Inner : INode<T> =>
             inner.CreateViaPush<T?, MinComparer<T>, Construct<MinComparer<T>, MinComparer<T>.Args>>(default(ChainOptions), new Construct<MinComparer<T>, MinComparer<T>.Args>(new MinComparer<T>.Args(comparer)));
 
-        // POTENTIAL OPTIMIZATION: the Extremum request above under a key selector: an OrderBy whose first key is this selector and comparer would answer with one selection skipping null keys, in place of its sort
         internal static T? MinBy<T, TKey, Inner>(in Inner inner, Func<T, TKey> keySelector, IComparer<TKey>? comparer) where Inner : INode<T> =>
             inner.CreateViaPush<T?, MinBy<T, TKey>, Construct<MinBy<T, TKey>, MinBy<T, TKey>.Args>>(default(ChainOptions), new Construct<MinBy<T, TKey>, MinBy<T, TKey>.Args>(new MinBy<T, TKey>.Args(keySelector, comparer)));
 
@@ -969,11 +949,9 @@ namespace Cistern.ValueLinq
         internal static long    MaxLong<Inner>(in Inner inner) where Inner : INode<long>     => inner.CreateViaPush<long,    MaxLong, Construct<MaxLong, MaxLong.Args>>(default(ChainOptions), new Construct<MaxLong, MaxLong.Args>(new MaxLong.Args(true)));
         internal static T?      Max<T, Inner>(in Inner inner) where Inner : INode<T>        => inner.CreateViaPush<T?,      Max<T>, Construct<Max<T>, Max<T>.Args>>(default(ChainOptions), new Construct<Max<T>, Max<T>.Args>(new Max<T>.Args(true)));
 
-        // POTENTIAL OPTIMIZATION: the Extremum request above, answered from the other end
         internal static T? Max<T, Inner>(in Inner inner, IComparer<T>? comparer) where Inner : INode<T> =>
             inner.CreateViaPush<T?, MaxComparer<T>, Construct<MaxComparer<T>, MaxComparer<T>.Args>>(default(ChainOptions), new Construct<MaxComparer<T>, MaxComparer<T>.Args>(new MaxComparer<T>.Args(comparer)));
 
-        // POTENTIAL OPTIMIZATION: the Extremum request above under a key selector, from the other end: an OrderBy whose first key is this selector and comparer would answer with one selection skipping null keys, in place of its sort
         internal static T? MaxBy<T, TKey, Inner>(in Inner inner, Func<T, TKey> keySelector, IComparer<TKey>? comparer) where Inner : INode<T> =>
             inner.CreateViaPush<T?, MaxBy<T, TKey>, Construct<MaxBy<T, TKey>, MaxBy<T, TKey>.Args>>(default(ChainOptions), new Construct<MaxBy<T, TKey>, MaxBy<T, TKey>.Args>(new MaxBy<T, TKey>.Args(keySelector, comparer)));
 
@@ -1014,7 +992,6 @@ namespace Cistern.ValueLinq
         internal static bool Contains<T, Inner>(in Inner inner, T value, IEqualityComparer<T>? comparer) where Inner : INode<T> =>
             inner.CreateViaPush<bool, ContainsByComparer<T>, Construct<ContainsByComparer<T>, ContainsByComparer<T>.Args>>(default(ChainOptions), new Construct<ContainsByComparer<T>, ContainsByComparer<T>.Args>(new ContainsByComparer<T>.Args(comparer, value)));
 
-        // POTENTIAL OPTIMIZATION: two lengths known without enumerating (CountInformation) that differ answer false, as System.Linq answers two ICollection<T>s of different Count; CountInformation cannot be used as it is, since OrderBy and Cast report their source's length with no PotentialSideEffects while running a key selector or a cast that System.Linq would run, so it needs a flag for a length reached with no user code
         internal static bool SequenceEqual<T, First, Second, SecondEnumerator>(in First first, in Second second, IEqualityComparer<T>? comparer)
             where First : INode<T>
             where Second : INode<T>
@@ -1179,7 +1156,6 @@ namespace Cistern.ValueLinq
             return new Nodes.OrderBy.Node<TSource, Nodes.OrderBy.KeySelectors<TSource, TKey, Nodes.OrderBy.KeySelectorsRoot<TSource>>, TPrior>(in prior, new Nodes.OrderBy.KeySelectors<TSource, TKey, Nodes.OrderBy.KeySelectorsRoot<TSource>>(new Nodes.OrderBy.KeySelectorsRoot<TSource>(), keySelector, comparer ?? Comparer<TKey>.Default, descending));
         }
 
-        // POTENTIAL OPTIMIZATION: an IKeySelectors of its own for the identity key, the keys copied from the elements with no delegate call per element, for the types not sorted directly (OrderBy.Node.SortInPlace)
         internal static Nodes.OrderBy.Node<TSource, Nodes.OrderBy.KeySelectors<TSource, TSource, Nodes.OrderBy.KeySelectorsRoot<TSource>>, TPrior> Order<TSource, TPrior>(in TPrior prior, IComparer<TSource>? comparer, bool descending)
             where TPrior : INode<TSource>
             => OrderBy(in prior, Nodes.OrderBy.Identity<TSource>.KeySelector, comparer, descending);
@@ -1222,7 +1198,6 @@ namespace Cistern.ValueLinq
             where SecondNodeEnumerator : struct, IPullEnumerator<TSecond>, INodeEnumerator<SecondNode, SecondNodeEnumerator>
             where ThirdNodeEnumerator : struct, IPullEnumerator<TThird>, INodeEnumerator<ThirdNode, ThirdNodeEnumerator>
         {
-            // POTENTIAL OPTIMIZATION: three sources answering AsSpanSource zipped in one loop, as FastEnumerate zips two; the outer node pulls the third through its heap enumerator
             var firstTwo = Zip<TFirst, TSecond, FirstNode, SecondNode, SecondNodeEnumerator>(in first, in second);
 
             var zip = new Nodes.Zip.Node<(TFirst, TSecond), TThird, (TFirst, TSecond, TThird), Nodes.Zip.Node<TFirst, TSecond, (TFirst, TSecond), FirstNode, SecondNode, SecondNodeEnumerator, Nodes.Zip.PairSelector<TFirst, TSecond>>, ThirdNode, ThirdNodeEnumerator, Nodes.Zip.TripleSelector<TFirst, TSecond, TThird>>(in firstTwo, in third, default);

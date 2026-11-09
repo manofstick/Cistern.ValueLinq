@@ -42,6 +42,8 @@ static class Operator
         // WritesInitialise: the forwarder writes Initialise or AllowInitialise; BeginsPush: it writes a Begin,
         // its own setup
         public bool WritesInitialise, BeginsPush;
+        // DeclaresBuilder: the class declares a partial ChainBuilder beside the generated one; WritesBuild: it writes Build
+        public bool DeclaresBuilder, WritesBuild;
 
         public Requests.Model Requests = new();
 
@@ -425,12 +427,50 @@ static class Operator
             .OfType<IPropertySymbol>()
             .Any(property => property.Name.EndsWith("RebuildChanges"));
 
+        // a ChainBuilder declared in the class completes the generated one: its Build replaces the node rebuilt as it was
+        int builderArity = node.Arity - 1 + extras.Count + 2;
+
+        var declaredBuilder =
+            container
+            .GetTypeMembers("ChainBuilder")
+            .FirstOrDefault(type => type.Arity == builderArity);
+
+        var builderMethods =
+            declaredBuilder?
+            .GetMembers()
+            .OfType<IMethodSymbol>()
+            .ToList()
+            ?? new();
+
+        var writesBuild =
+            builderMethods.Any(method => method.Name.EndsWith("Build"));
+
+        if (declaredBuilder is not null)
+        {
+            if (writesRebuild)
+            {
+                error =
+                    $"{container.Name}.{declaredBuilder.Name} completes the generated builder, which {enumerator.Name} replaces by writing Rebuild";
+
+                return null;
+            }
+
+            if (!ChainBuilder.IsPartial(declaredBuilder))
+            {
+                error =
+                    $"{container.Name}.{declaredBuilder.Name} is not partial, so the generated builder cannot be written beside it";
+
+                return null;
+            }
+        }
+
         // a member written in place of a generated one names its type parameters as the generated one does, so the
         // generated code never collides with a node's own and every operator reads the same
         var misnamed =
             Misnamed(node, methods, "CreateViaPush", ["TPushResult", "TPushEnumerator", "TPushFiller"])
             ?? Misnamed(forwarder, forwarderMethods, "GetResult", ["TPushResult"])
             ?? Misnamed(enumerator, enumeratorMethods, "Rebuild", ["TOwnNode", "TBuilt", "TBuilder"])
+            ?? Misnamed(declaredBuilder, builderMethods, "Build", ["TNode", "TEnumerator"])
             ?? Reserved(node);
         if (misnamed is not null)
         {
@@ -475,6 +515,8 @@ static class Operator
                 WritesPullDispose = writesPullDispose,
                 WritesRebuild = writesRebuild,
                 WritesRebuildChanges = writesRebuildChanges,
+                DeclaresBuilder = declaredBuilder is not null,
+                WritesBuild = writesBuild,
                 Requests = requests,
             };
 
@@ -734,6 +776,9 @@ static class Operator
                 Fields = fields,
                 NodeOverTNode = nodeOverTNode,
                 EnumeratorOverTNode = enumeratorOverTNode,
+                WritesRebuildChanges = model.WritesRebuildChanges,
+                DeclaresBuilder = model.DeclaresBuilder,
+                WritesBuild = model.WritesBuild,
             };
 
         return builder;
@@ -840,7 +885,7 @@ static class Operator
 
                     public {{node}}(in {{sourceNode}} {{sourceParameter}}{{configurationParameters}})
                     {
-                        {{sourceField}} = {{sourceParameter}};
+                        this.{{sourceField}} = {{sourceParameter}};
 
             """);
 
@@ -848,7 +893,7 @@ static class Operator
         {
             var parameter = Parameter(name);
 
-            source.Append($"            {name} = {parameter};{NewLine}");
+            source.Append($"            this.{name} = {parameter};{NewLine}");
         }
 
         source.Append($"        }}{NewLine}");
@@ -935,7 +980,7 @@ static class Operator
         foreach (var (_, name, _) in fields)
         {
             var parameter = Parameter(name);
-            source.Append($"            {name} = {parameter};{NewLine}");
+            source.Append($"            this.{name} = {parameter};{NewLine}");
         }
 
         source.Append($$"""
@@ -1074,7 +1119,7 @@ static class Operator
         {
             var parameter = Parameter(name);
 
-            source.Append($"            {name} = {parameter};{NewLine}");
+            source.Append($"            this.{name} = {parameter};{NewLine}");
         }
 
         source.Append($$"""

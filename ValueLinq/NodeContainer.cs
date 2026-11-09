@@ -5,6 +5,7 @@ using Cistern.ValueLinq.Containers;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 enum NodeType : byte
 {
@@ -168,8 +169,8 @@ struct NodeContainer<TElement>
         where TFiller : IPushFiller<TPushEnumerator>, allows ref struct =>
         Type switch
         {
-            NodeType.Empty          => CisternEmpty.Node<TElement>.Empty.CreateViaPush<TResult, TPushEnumerator, TFiller>(in options, in filler),
-            NodeType.Reference      => Node.CreateViaPush<TResult, TPushEnumerator, TFiller>(in options, in filler),
+            NodeType.Empty          => Helper.CreateViaPush<CisternEmpty.Node<TElement>, TElement, TResult, TPushEnumerator, TFiller>(in options, new CisternEmpty.Node<TElement>(), in filler),
+            NodeType.Reference      => ReferenceCreateViaPush<TResult, TPushEnumerator, TFiller>(in options, in filler),
             NodeType.Array          => ArrayNode.CreateViaPush<TResult, TPushEnumerator, TFiller>(in options, in filler),
             NodeType.Memory         => MemoryNode.CreateViaPush<TResult, TPushEnumerator, TFiller>(in options, in filler),
             NodeType.ListSegment    => ListSegmentNode.CreateViaPush<TResult, TPushEnumerator, TFiller>(in options, in filler),
@@ -184,4 +185,20 @@ struct NodeContainer<TElement>
             NodeType.ReversedRange  => SystemRange.Node.ExecuteReversePush<TElement, TResult, TPushEnumerator>(_start, _start + _count - 1, PushFiller.Fill<TPushEnumerator, TFiller>(in filler)),
             _ => throw new InvalidOperationException(),
         };
+
+    // native AOT resolves Node's CreateViaPush against every node type the program constructs, each wrapping the push
+    // enumerator again, so there the node is pushed through ErasedChain's sink, whose one instantiation is PushForward<T>
+    private TResult ReferenceCreateViaPush<TResult, TPushEnumerator, TFiller>(in ChainOptions options, in TFiller filler)
+        where TPushEnumerator : IPushEnumerator<TElement>
+        where TFiller : IPushFiller<TPushEnumerator>, allows ref struct
+    {
+        if (RuntimeFeature.IsDynamicCodeSupported)
+            return Node.CreateViaPush<TResult, TPushEnumerator, TFiller>(in options, in filler);
+
+        var fenum = PushFiller.Fill<TPushEnumerator, TFiller>(in filler);
+
+        var result = ErasedChain.Push<TElement, TResult, TPushEnumerator>(in options, Node, in fenum);
+
+        return result;
+    }
 }

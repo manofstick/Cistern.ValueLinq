@@ -1,0 +1,37 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The corefx suite (Tests/) as an executable that runs without xunit's reflection-driven runner, so it can be compiled
+    native AOT. Generated/Dispatch.g.cs, written by Generator/ from the JIT-built Linqs.Tests.dll, calls each test.
+    CorefxFiles (comma-separated, relative to Tests/; each comma written %2C on the command line) narrows the test files compiled; the dispatch must be generated for
+    the same files.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>disable</Nullable>
+    <PublishAot>true</PublishAot>
+    <DefineConstants>$(DefineConstants);CISTERN_VALUELINQ</DefineConstants>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <CorefxFiles Condition="'$(CorefxFiles)' == ''">*.cs</CorefxFiles>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Runner.cs;XunitStubs.cs;Generated\Dispatch.g.cs" />
+    <Compile Include="..\Tests\Common\**\*.cs;..\Tests\TestUtilities\**\*.cs;..\Tests\EnumerableTests.cs;..\Tests\TestExtensions.cs" LinkBase="Corefx" />
+    <CorefxTest Include="$([MSBuild]::Unescape(..\Tests\$(CorefxFiles.Replace(',', ';..\Tests\'))))" />
+    <CorefxTest Remove="@(Compile)" />
+    <Compile Include="@(CorefxTest)" LinkBase="Corefx" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.assert" Version="2.9.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ValueLinq\Cistern.ValueLinq.csproj" />
+  </ItemGroup>
+
+</Project>

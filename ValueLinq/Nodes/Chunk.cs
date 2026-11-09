@@ -15,7 +15,6 @@ public static partial class Chunk
         , Optimizations.IOptimizationSkipTake<T[]>
         where NodeT : INode<T>
     {
-        // POTENTIAL OPTIMIZATION: Reverse, over a source answering AsSpanSource, as the span's chunks taken from the last (the short one) back to the first; any other source needs its length known when the request is asked to place the chunk boundaries
         internal NodeT _nodeT;
         [Propagate] internal int _size;
 

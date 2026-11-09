@@ -9,7 +9,7 @@ using static Cistern.ValueLinq.Generators.TextHelper;
 
 // writes the boilerplate of the library's nodes from the hand-written parts that an attribute on a partial struct selects
 [Generator(LanguageNames.CSharp)]
-public sealed class OperatorGenerator : IIncrementalGenerator
+public sealed class Generator : IIncrementalGenerator
 {
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -20,8 +20,12 @@ public sealed class OperatorGenerator : IIncrementalGenerator
         Register(context, "Cistern.ValueLinq.PullerAttribute",               Puller.Generate);
         Register(context, "Cistern.ValueLinq.CreateAttribute",               generateCreate);
         Register(context, "Cistern.ValueLinq.AggregatorAttribute",           generateAggregator);
+        Register(context, "Cistern.ValueLinq.ChainBuilderAttribute",         generateChainBuilder);
+
+        ReadOnlyChainParts.Register(context);
 
         static GeneratedSource generateFiller(INamedTypeSymbol type, Compilation compilation) => Filler.Generate(type);
+        static GeneratedSource generateChainBuilder(INamedTypeSymbol type, Compilation compilation) => ChainBuilder.Generate(type);
         static GeneratedSource generateCreate(INamedTypeSymbol type, Compilation compilation) => Create.Generate(type, aggregator: false);
         static GeneratedSource generateAggregator(INamedTypeSymbol type, Compilation compilation) => Create.Generate(type, aggregator: true);
     }
@@ -43,10 +47,21 @@ public sealed class OperatorGenerator : IIncrementalGenerator
             var compilation =
                 target.SemanticModel.Compilation;
 
-            var source =
-                generate(symbol, compilation);
+            // an exception escaping a generator drops everything it generates, so it is reported at the type instead
+            try
+            {
+                var source =
+                    generate(symbol, compilation);
 
-            return source;
+                return source;
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                var faulted =
+                    GeneratedSource.Faulted(symbol, exception);
+
+                return faulted;
+            }
         }
 
         static bool isStruct(SyntaxNode node, CancellationToken cancellationToken) => node is StructDeclarationSyntax;
@@ -71,18 +86,39 @@ public sealed class OperatorGenerator : IIncrementalGenerator
                 output.ReportDiagnostic(diagnostic);
             }
 
+            if (source.Fault is {} fault)
+            {
+                var diagnostic =
+                    Diagnostic.Create(GeneratedSource.Thrown, fault.At, fault.Message);
+
+                output.ReportDiagnostic(diagnostic);
+            }
+
             if (source.Text is "")
                 return;
 
             var text =
                 WithNewLines(source.Text);
 
-            output.AddSource(source.HintName, text);
+            try
+            {
+                output.AddSource(source.HintName, text);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                var message =
+                    GeneratedSource.FaultMessage(source.HintName, exception);
+
+                var diagnostic =
+                    Diagnostic.Create(GeneratedSource.Thrown, Location.None, message);
+
+                output.ReportDiagnostic(diagnostic);
+            }
         }
     }
 }
 
-sealed record GeneratedSource(string HintName, string Text, (string Message, Location At)? Failure = null, (string Message, Location At)? Warning = null)
+sealed record GeneratedSource(string HintName, string Text, (string Message, Location At)? Failure = null, (string Message, Location At)? Warning = null, (string Message, Location At)? Fault = null)
 {
     // a part whose hand-written half is not of the expected shape fails the build with the reason, at the declaration
     public static readonly DiagnosticDescriptor Shape =
@@ -103,6 +139,47 @@ sealed record GeneratedSource(string HintName, string Text, (string Message, Loc
             category: "Cistern.ValueLinq.Generators",
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true);
+
+    // the generator itself threw
+    public static readonly DiagnosticDescriptor Thrown =
+        new(
+            id: "CVL0003",
+            title: "Generator failure",
+            messageFormat: "{0}",
+            category: "Cistern.ValueLinq.Generators",
+            defaultSeverity: DiagnosticSeverity.Error,
+            isEnabledByDefault: true);
+
+    public static GeneratedSource Faulted(INamedTypeSymbol at, Exception exception)
+    {
+        var hintName =
+            Types.HintName(at, "Fault");
+
+        var location =
+            at.Locations.FirstOrDefault() ?? Location.None;
+
+        var message =
+            FaultMessage(at.Name, exception);
+
+        var source =
+            new GeneratedSource(hintName, "", Fault: (message, location));
+
+        return source;
+    }
+
+    public static string FaultMessage(string subject, Exception exception)
+    {
+        var frame =
+            exception
+            .StackTrace?
+            .Split('\n')
+            .FirstOrDefault()?
+            .Trim();
+
+        var message = $"the generator threw {exception.GetType().Name} on {subject}: {exception.Message} {frame}";
+
+        return message;
+    }
 
     public static GeneratedSource Error(string hintName, string message, ISymbol at)
     {

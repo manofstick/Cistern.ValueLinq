@@ -36,7 +36,6 @@ public static partial class LeftJoin
         private ChainOptions _options;
         private Join.Table<TKey, TInner>? _table;
 
-        // POTENTIAL OPTIMIZATION: a ProcessBatch running the outer span against a local copy of the downstream, as Select.Push.ProcessBatch does, each outer element's results pushed into the copy
         public bool ProcessNext(TOuter input)
         {
             var table = _table ??= _inner.CreateTable(in _options);

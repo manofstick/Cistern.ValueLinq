@@ -47,20 +47,27 @@
     </None>
   </ItemGroup>
 
+  <PropertyGroup>
+    <!-- in the project, to be read beside the templates; ignored by git -->
+    <TextTemplateOutput>Generated\</TextTemplateOutput>
+  </PropertyGroup>
+
   <ItemGroup>
     <TextTemplate Include="EnumerableWrappers\Aggregates.tt;EnumerableWrappers\Binary.tt;EnumerableWrappers\Maths.tt;EnumerableWrappers\Transforms.tt;ValueEnumerable\ExtensionFunctions.tt" />
     <TextTemplateInclude Include="EnumerableWrappers\Collections.tth" />
-    <Compile Include="@(TextTemplate->'$(BaseIntermediateOutputPath)t4/%(Filename).cs')" />
+    <!-- the default glob would add the output a second time once it exists, and misses it on a clean build, when it
+         does not exist yet as the project is evaluated -->
+    <Compile Remove="$(TextTemplateOutput)**" />
+    <Compile Include="@(TextTemplate->'$(TextTemplateOutput)%(Filename).cs')" />
   </ItemGroup>
 
   <Target Name="TransformTextTemplates"
           BeforeTargets="CoreCompile"
           Inputs="@(TextTemplate);@(TextTemplateInclude)"
-          Outputs="@(TextTemplate->'$(BaseIntermediateOutputPath)t4/%(Filename).cs')">
-    <Exec Command="dotnet tool restore" EnvironmentVariables="DOTNET_ROOT=" StandardOutputImportance="low" />
-    <MakeDir Directories="$(BaseIntermediateOutputPath)t4" />
-    <!-- dotnet-t4 finds its SDK through DOTNET_ROOT but launches that SDK's compiler with the default install's dotnet -->
-    <Exec Command="dotnet t4 &quot;%(TextTemplate.FullPath)&quot; -o &quot;$(BaseIntermediateOutputPath)t4/%(TextTemplate.Filename).cs&quot;" EnvironmentVariables="DOTNET_ROOT=" />
+          Outputs="@(TextTemplate->'$(TextTemplateOutput)%(Filename).cs')">
+    <Exec Command="dotnet tool restore" StandardOutputImportance="low" />
+    <MakeDir Directories="$(TextTemplateOutput)" />
+    <Exec Command="dotnet t4 &quot;%(TextTemplate.FullPath)&quot; -o &quot;$(TextTemplateOutput)%(TextTemplate.Filename).cs&quot;" />
   </Target>
 
 </Project>

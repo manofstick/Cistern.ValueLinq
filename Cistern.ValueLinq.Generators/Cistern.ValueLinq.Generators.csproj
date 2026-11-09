@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Roslyn incremental generators run by the library's build; they write each operator's boilerplate from the parts
-       written by hand (see OperatorGenerator). Their output is compiled into the library and not checked in. -->
+       written by hand (see Generator). Their output is compiled into the library and not checked in. -->
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>latest</LangVersion>
