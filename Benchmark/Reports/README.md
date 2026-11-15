@@ -16,6 +16,10 @@ dotnet run Benchmark/Reports/Report.cs progress <run directory>
 in it, and writes `report.html` there; the other verbs read such a directory, while the run is going if need be. A
 `--filter` among the extra arguments replaces the suite's, to run part of it.
 
+Each entry's name links to its Cistern methods on GitHub's `main`: the lines from the first to the last method named
+`<entry>_CisternValueLinq...` in the class's `Benchmark.CisternValueLinq.cs`, read when the report is written. So a
+report is written from the sources its run was built from, and the links hold while `main` has those files unchanged.
+
 A report stops, naming what it met, on anything it has no place for: a method not named `<entry>_<library>`, a
-library it has no column for, or a Toub entry with no line in the script's `ToubLabels` (each entry's labels and
-description) or a line with no entry.
+library it has no column for, an entry with no Cistern method to link to, or a Toub entry with no line in the script's
+`ToubLabels` (each entry's labels and description) or a line with no entry.

@@ -216,20 +216,22 @@ The full results are in two reports, where every entry links to its source:
   .NET 11 (`Benchmark/Toub/`), at the posts' sizes and data, and checked the same way. Run with
   `--job short --iterationCount 20 --warmupCount 5`.
 
-Both reports are a little out of date. They ran on .NET 11 RC2, one process per case, on different hardware from the
-tables below, and I haven't had the compute time to rerun them since. The HTML is kept in
-[`Benchmark/Reports/Results/`](Benchmark/Reports/Results), and [`Benchmark/Reports/`](Benchmark/Reports/README.md)
-describes the program that writes it and how to reproduce the runs.
+The Parity report is from .NET 11.0.0 on the same i5-1240P as the tables below, one process per case. The Toub report
+is a little out of date: it ran on .NET 11 RC2 on different hardware, and I haven't had the compute time to rerun it
+since. The HTML is kept in [`Benchmark/Reports/Results/`](Benchmark/Reports/Results), and
+[`Benchmark/Reports/`](Benchmark/Reports/README.md) describes the program that writes it and how to reproduce the
+runs.
 
 The tables below are Parity entries over sources of 10,000 elements, rerun on .NET 11 RC3 on a 12th Gen Intel Core
-i5-1240P under Linux, with two launches of 10 warmup and 20 measured iterations each. Any count taken across the
-whole suite comes from the older reports. The multiple after each System.Linq and ZLinq time is that library's time
-divided by Cistern's, and below each time is the memory the call allocated.
+i5-1240P under Linux, with two launches of 10 warmup and 20 measured iterations each. A further rerun on .NET 11.0.0
+reproduced all but two of them, and those two rows carry its figures. Any count taken across the whole suite comes
+from the Parity report, a shorter run of every entry. The multiple after each System.Linq and ZLinq time is that
+library's time divided by Cistern's, and below each time is the memory the call allocated.
 
 | Query | Cistern | System.Linq | ZLinq |
 |---|--:|--:|--:|
 | [`object[]`<br>`.OfType<string>()`<br>`.Select(s => s.Length)`<br>`.Sum()`](https://github.com/manofstick/Cistern.ValueLinq/blob/main/Benchmark/Parity/A/Benchmark.CisternValueLinq.cs#L38-L42) | **18.3 µs**<br><br>0 B | 67.6 µs (3.7×)<br><br>104 B | 20.7 µs (1.1×)<br><br>0 B
-| [`List<int>`<br>`.Skip(n/4)`<br>`.Take(n/2)`<br>`.Select(f)`<br>`.Sum()`](https://github.com/manofstick/Cistern.ValueLinq/blob/main/Benchmark/Parity/A/Benchmark.CisternValueLinq.cs#L66-L71) | **1.41 µs**<br><br>0 B | 8.43 µs (6.0×)<br><br>152 B | 5.40 µs (3.8×)<br><br>0 B
+| [`List<int>`<br>`.Skip(n/4)`<br>`.Take(n/2)`<br>`.Select(f)`<br>`.Sum()`](https://github.com/manofstick/Cistern.ValueLinq/blob/main/Benchmark/Parity/A/Benchmark.CisternValueLinq.cs#L66-L71) | **1.16 µs**<br><br>0 B | 7.82 µs (6.7×)<br><br>152 B | 5.72 µs (4.9×)<br><br>0 B
 | [`List<int>`<br>`.Concat(List<int>)`<br>`… ×7`<br>`.Sum()`](https://github.com/manofstick/Cistern.ValueLinq/blob/main/Benchmark/Parity/A/Benchmark.CisternValueLinq.cs#L140-L149) | **0.72 µs**<br><br>32 B | 17.4 µs (24×)<br><br>760 B | 12.6 µs (18×)<br><br>0 B
 | [`int[]`<br>`.Append(…) ×4`<br>`.Prepend(…) ×4`<br>`.Sum()`](https://github.com/manofstick/Cistern.ValueLinq/blob/main/Benchmark/Parity/A/Benchmark.CisternValueLinq.cs#L152-L162) | **1.02 µs**<br><br>1,008 B | 19.5 µs (19×)<br><br>976 B | 20.5 µs (20×)<br><br>0 B
 | [`IEnumerable<int>`<br>`.TakeLast(10)`<br>`.ToArray()`](https://github.com/manofstick/Cistern.ValueLinq/blob/main/Benchmark/Parity/E/Benchmark.CisternValueLinq.cs#L96-L99) | **14.7 µs**<br><br>224 B | 33.4 µs (2.3×)<br><br>376 B | 41.8 µs (2.8×)<br><br>104 B
@@ -244,21 +246,21 @@ the answer doesn't need:
 | Query | Cistern | System.Linq | ZLinq | |
 |---|--:|--:|--:|---|
 | [`double[]`<br>`.Min()`](https://github.com/manofstick/Cistern.ValueLinq/blob/main/Benchmark/Parity/E/Benchmark.CisternValueLinq.cs#L11-L13) | **3.9 ns**<br><br>0 B | 13,008 ns (3,348×)<br><br>0 B | 12,243 ns (3,151×)<br><br>0 B | A `NaN` at index 10. Cistern returns on reaching it. |
-| [`List<int>`<br>`.Append(1)`<br>`.Skip(100)`<br>`.Take(n/2)`<br>`.Last()`](https://github.com/manofstick/Cistern.ValueLinq/blob/main/Benchmark/Parity/B3/Benchmark.CisternValueLinq.cs#L64-L69) | 5.6 ns<br><br>0 B | 9,115 ns (1,622×)<br><br>208 B | **5.5 ns** (0.97×)<br><br>0 B | Cistern and ZLinq index the last element. System.Linq enumerates. |
+| [`List<int>`<br>`.Append(1)`<br>`.Skip(100)`<br>`.Take(n/2)`<br>`.Last()`](https://github.com/manofstick/Cistern.ValueLinq/blob/main/Benchmark/Parity/B3/Benchmark.CisternValueLinq.cs#L64-L69) | 7.7 ns<br><br>0 B | 9,360 ns (1,213×)<br><br>208 B | **5.4 ns** (0.70×)<br><br>0 B | Cistern and ZLinq index the last element. System.Linq enumerates. |
 | [`int[]`<br>`.OrderBy(k)`<br>`.Contains(x)`](https://github.com/manofstick/Cistern.ValueLinq/blob/main/Benchmark/Parity/B5/Benchmark.CisternValueLinq.cs#L210-L213) | **67.4 ns**<br><br>0 B | 79.7 ns (1.2×)<br><br>88 B | 802,571 ns (11,913×)<br><br>128 B | Cistern and System.Linq search the source without sorting it. ZLinq sorts. |
 
 Those two tables are the flattering ones, and not every result looks like them. Across all 379 Parity entries:
 
 | Cistern against | ahead (≤ 0.9×) | level | behind 1.1–2× | behind ≥ 2× |
 |---|--:|--:|--:|--:|
-| System.Linq | 194 | 121 | 46 | 18 |
-| ZLinq | 223 | 79 | 53 | 18 |
+| System.Linq | 193 | 110 | 65 | 11 |
+| ZLinq | 224 | 95 | 47 | 9 |
 
 ### Where Cistern is behind
 
 The weak point is the very small query: an answer that takes constant time (`Count`, `First`, `ElementAt` and the
-like), or anything over an empty source. Of the 126 Parity entries that Cistern runs in under 100 ns, System.Linq or
-ZLinq is faster on nearly half (58). Cistern has to recover the source's type and build its chain before it can
+like), or anything over an empty source. Of the 127 Parity entries that Cistern runs in under 100 ns, System.Linq or
+ZLinq is faster on 49. Cistern has to recover the source's type and build its chain before it can
 answer, and that costs a few nanoseconds which System.Linq's single type test, or ZLinq's constant-folded answer,
 never spends.
 

@@ -21,7 +21,8 @@
 // report does not recognise stops it with a message naming it, rather than leaving it out. The Parity report has one
 // row per entry and parameter set, Cistern against System.Linq, ZLinq and the hand-coded loop, its variants listed
 // beside it; the Toub report one row per entry, Cistern and its variants against the same three, with the labels in
-// ToubLabels.
+// ToubLabels. Each entry's name links to its Cistern methods on GitHub, at the lines they are on when the report is
+// written.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -212,7 +213,7 @@ static class Runner
         }
     }
 
-    static string ScriptDirectory([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
+    public static string ScriptDirectory([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
 }
 
 // One CSV row: methods are named <entry>_<library>, and a class's parameter columns ([Params]) sit between
@@ -705,6 +706,15 @@ static class Results
         return cell;
     }
 
+    public static string Link(string value, string url)
+    {
+        string display = $"<a href=\"{Escape(url)}\">{Escape(value)}</a>";
+        string cell =
+            Td(value, display, "");
+
+        return cell;
+    }
+
     static string Td(string sort, string display, string cssClass)
     {
         string classAttribute =
@@ -812,6 +822,125 @@ static class Results
     }
 }
 
+// The link each entry's name carries: the lines of its Cistern methods, from the first to the last of those named
+// <entry>_CisternValueLinq..., in its class's Benchmark.CisternValueLinq.cs as that file is when the report is written.
+static class SourceLinks
+{
+    const string Repository = "https://github.com/manofstick/Cistern.ValueLinq/blob/main/";
+
+    static readonly Dictionary<string, string> Sources = new();
+
+    public static string Cell(string suite, string className, string entry)
+    {
+        string relative = $"Benchmark/{suite}/{className}/Benchmark.CisternValueLinq.cs";
+        if (!Sources.TryGetValue(relative, out var source))
+        {
+            string benchmark =
+                Path.GetDirectoryName(Runner.ScriptDirectory())!;
+            string path =
+                Path.Combine(benchmark, suite, className, "Benchmark.CisternValueLinq.cs");
+            if (!File.Exists(path))
+                throw new Failure($"{className}.{entry} cannot be linked: {path} does not exist");
+
+            source =
+                File.ReadAllText(path).ReplaceLineEndings("\n");
+            Sources[relative] = source;
+        }
+
+        var declaration =
+            new Regex($@"\bpublic\b[^;=(\n]*\b{Regex.Escape(entry)}_CisternValueLinq\w*\s*\(");
+        var declared =
+            declaration.Matches(source);
+        if (declared.Count == 0)
+            throw new Failure($"{className}.{entry} cannot be linked: {relative} declares no {entry}_CisternValueLinq method");
+
+        int first =
+            declared[0].Index;
+        int last =
+            MethodEnd(source, declared[^1].Index, $"{className}.{entry}");
+        int firstLine =
+            LineOf(source, first);
+        int lastLine =
+            LineOf(source, last);
+        string lines =
+            firstLine == lastLine
+                ? $"L{firstLine}"
+                : $"L{firstLine}-L{lastLine}";
+        string url = $"{Repository}{relative}#{lines}";
+        string cell =
+            Results.Link(entry, url);
+
+        return cell;
+    }
+
+    static int LineOf(string source, int index) => source.AsSpan(0, index).Count('\n') + 1;
+
+    // Where the method declared at start ends: the semicolon closing an expression body, or the brace closing a block,
+    // outside any bracket, string, character literal or comment.
+    static int MethodEnd(string source, int start, string name)
+    {
+        int depth = 0;
+        bool expressionBodied = false;
+        for (int i = start; i < source.Length; ++i)
+        {
+            char character = source[i];
+            char next =
+                i + 1 < source.Length
+                    ? source[i + 1]
+                    : '\0';
+            switch (character)
+            {
+                case '/' when next == '/':
+                    i = skipTo('\n', i);
+                    break;
+
+                case '"' or '\'':
+                    for (++i; i < source.Length && source[i] != character; ++i)
+                    {
+                        if (source[i] == '\\')
+                            ++i;
+                    }
+                    break;
+
+                case '(' or '[' or '{':
+                    ++depth;
+                    break;
+
+                case ')' or ']':
+                    --depth;
+                    break;
+
+                case '}':
+                    --depth;
+                    if (depth == 0 && !expressionBodied)
+                        return i;
+                    break;
+
+                case '=' when next == '>' && depth == 0:
+                    expressionBodied = true;
+                    break;
+
+                case ';' when depth == 0 && expressionBodied:
+                    return i;
+            }
+        }
+
+        throw new Failure($"{name} cannot be linked: its method has no end");
+
+        int skipTo(char terminator, int from)
+        {
+            int found =
+                source.IndexOf(terminator, from);
+            int end =
+                found < 0
+                    ? source.Length
+                    : found;
+
+            return end;
+        }
+    }
+}
+
 static class ParityReport
 {
     const string Cistern = "CisternValueLinq";
@@ -911,7 +1040,7 @@ static class ParityReport
             var (cisternTime, cisternAlloc) = row[Cistern];
             var cells =
                 new StringBuilder("<tr>");
-            append(Results.Text(row.Class), Results.Text(row.Entry));
+            append(Results.Text(row.Class), SourceLinks.Cell("Parity", row.Class, row.Entry));
             foreach (var parameterName in parameterNames)
                 append(Results.Text(row.Value(parameterName)));
             append(time(cisternTime));
@@ -1250,7 +1379,7 @@ static class ToubReport
 
             var cells =
                 new StringBuilder("<tr>");
-            append(Results.Text(row.Class), Results.Text(row.Entry));
+            append(Results.Text(row.Class), SourceLinks.Cell("Toub", row.Class, row.Entry));
             foreach (var parameterName in parameterNames)
                 append(Results.Text(row.Value(parameterName)));
             append(Results.Text(labelText), Results.Text(test, "test"));
