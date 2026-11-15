@@ -1,0 +1,421 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Native AOT pipelines</title>
+<style>
+body { font: 13px system-ui, sans-serif; margin: 16px; background: #fff; color: #111; max-width: 1100px; }
+table { border-collapse: collapse; margin: 8px 0; }
+th, td { border: 1px solid #ccc; padding: 3px 8px; text-align: right; white-space: nowrap; }
+td:first-child, th:first-child { text-align: left; }
+th { background: #eee; }
+.lose2 { background: #f6c6c6; } .lose { background: #fbe5c8; } .win { background: #cdeccd; }
+pre { background: #f5f5f5; padding: 8px; overflow-x: auto; }
+h2 { margin-top: 28px; border-top: 1px solid #ccc; padding-top: 12px; }
+summary { cursor: pointer; }
+.range { color: #666; font-size: 11px; }
+</style></head><body>
+<h1>Cistern.Aot: thirteen pipelines compiled native AOT</h1>
+<p><code>Cistern.Aot</code> runs thirteen queries over 100,000 orders and 1,000 customers (both reference types, held
+as <code>IEnumerable&lt;T&gt;</code> over arrays), each written against Cistern.ValueLinq, against System.Linq and as a
+hand-coded loop. Every version of a query returned the same result in every run.</p>
+<p>Each library's pipelines were published alone (<code>-p:Pipelines=Cistern</code>, <code>Linq</code> or
+<code>Handcoded</code>), System.Linq both size-optimised (<code>UseSizeOptimizedLinq=true</code>, the default under AOT)
+and speed-optimised. The compiler was ILC built from dotnet/runtime's main branch with two fixes that no release carries
+yet; .NET 12 alpha runtime and framework from the same build; 12th Gen Intel Core i5-1240P under Linux, 2026-11-15.</p>
+<p>A time is per call: each executable runs every pipeline 20 times in each of five rounds and reports the fifth round's
+mean; the figure here is the median of five runs of the executable, with the lowest and highest beneath it. Each ratio is
+Cistern ÷ the named version (below 1 is Cistern faster). Colours: red ≥ 2×, orange ≥ 1.1×, green ≤ 0.9×.</p>
+<h2>The builds</h2>
+<p>Median of three publishes from clean intermediates.</p>
+<table><thead><tr><th></th><th>Cistern</th><th>System.Linq (speed)</th><th>System.Linq (size)</th><th>Hand-coded</th></tr></thead><tbody>
+<tr><td>ILC compile</td><td>5.22 s</td><td>1.66 s</td><td>1.37 s</td><td>1.13 s</td></tr>
+<tr><td>Native link</td><td>0.61 s</td><td>0.32 s</td><td>0.30 s</td><td>0.27 s</td></tr>
+<tr><td>Whole publish</td><td>6.47 s</td><td>2.44 s</td><td>2.10 s</td><td>1.89 s</td></tr>
+<tr><td>Executable</td><td>3.62 MB</td><td>1.76 MB</td><td>1.70 MB</td><td>1.34 MB</td></tr>
+<tr><td>Executable, over hand-coded</td><td>2.29 MB</td><td>0.42 MB</td><td>0.36 MB</td><td></td></tr>
+</tbody></table>
+<h2>Summary</h2>
+<table><thead><tr><th>Pipeline</th><th>Cistern</th><th>System.Linq (speed)</th><th>÷ speed</th><th>System.Linq (size)</th><th>÷ size</th><th>Hand-coded</th><th>÷ Hand-coded</th></tr></thead><tbody>
+<tr><td><a href="#TakeSelectSum">TakeSelectSum</a></td><td>60.8 µs</td><td>347 µs</td><td class="win">0.18×</td><td>677 µs</td><td class="win">0.09×</td><td>104 µs</td><td class="win">0.58×</td></tr>
+<tr><td><a href="#WhereSelectSum">WhereSelectSum</a></td><td>674 µs</td><td>889 µs</td><td class="win">0.76×</td><td>1.51 ms</td><td class="win">0.45×</td><td>828 µs</td><td class="win">0.81×</td></tr>
+<tr><td><a href="#GroupByTop10">GroupByTop10</a></td><td>2.58 ms</td><td>2.81 ms</td><td class="level">0.92×</td><td>2.74 ms</td><td class="level">0.94×</td><td>804 µs</td><td class="lose2">3.22×</td></tr>
+<tr><td><a href="#SelectManyWhereCount">SelectManyWhereCount</a></td><td>2.10 ms</td><td>4.39 ms</td><td class="win">0.48×</td><td>4.38 ms</td><td class="win">0.48×</td><td>1.93 ms</td><td class="level">1.09×</td></tr>
+<tr><td><a href="#JoinWhereSum">JoinWhereSum</a></td><td>2.06 ms</td><td>3.04 ms</td><td class="win">0.68×</td><td>3.50 ms</td><td class="win">0.59×</td><td>1.75 ms</td><td class="lose">1.18×</td></tr>
+<tr><td><a href="#OrderByThenBySkipTake">OrderByThenBySkipTake</a></td><td>1.89 ms</td><td>2.75 ms</td><td class="win">0.69×</td><td>2.84 ms</td><td class="win">0.66×</td><td>13.63 ms</td><td class="win">0.14×</td></tr>
+<tr><td><a href="#WhereToList">WhereToList</a></td><td>535 µs</td><td>435 µs</td><td class="lose">1.23×</td><td>1.04 ms</td><td class="win">0.52×</td><td>709 µs</td><td class="win">0.75×</td></tr>
+<tr><td><a href="#FusedEnumerableTakeSum">FusedEnumerableTakeSum</a></td><td>315 µs</td><td>411 µs</td><td class="win">0.77×</td><td>699 µs</td><td class="win">0.45×</td><td>336 µs</td><td class="level">0.94×</td></tr>
+<tr><td><a href="#FusedChainWhereSum">FusedChainWhereSum</a></td><td>1.02 ms</td><td>978 µs</td><td class="level">1.05×</td><td>1.62 ms</td><td class="win">0.63×</td><td>943 µs</td><td class="level">1.09×</td></tr>
+<tr><td><a href="#ForeachWhereSelect">ForeachWhereSelect</a></td><td>1.86 ms</td><td>768 µs</td><td class="lose2">2.42×</td><td>1.46 ms</td><td class="lose">1.27×</td><td>833 µs</td><td class="lose2">2.23×</td></tr>
+<tr><td><a href="#ForeachSkipTake">ForeachSkipTake</a></td><td>200 µs</td><td>37.7 µs</td><td class="lose2">5.30×</td><td>66.5 µs</td><td class="lose2">3.01×</td><td>12.8 µs</td><td class="lose2">15.62×</td></tr>
+<tr><td><a href="#ForeachOrderByTake">ForeachOrderByTake</a></td><td>1.14 ms</td><td>1.92 ms</td><td class="win">0.59×</td><td>1.98 ms</td><td class="win">0.58×</td><td>12.68 ms</td><td class="win">0.09×</td></tr>
+<tr><td><a href="#ForeachSelectManyWhere">ForeachSelectManyWhere</a></td><td>3.87 ms</td><td>4.57 ms</td><td class="win">0.85×</td><td>4.79 ms</td><td class="win">0.81×</td><td>1.92 ms</td><td class="lose2">2.01×</td></tr>
+</tbody></table>
+<p>Of the thirteen, Cistern is ahead of speed-optimised System.Linq on 8, level on 2 and behind on 3;
+against size-optimised, ahead on 10, level on 1 and behind on 2; against the hand-coded loop, ahead on
+5, level on 3 and behind on 5.</p>
+<h2 id="TakeSelectSum">TakeSelectSum</h2>
+<p><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/CisternPipelines.cs#L86-L90">Cistern</a> and <a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/LinqPipelines.cs#L69-L73">System.Linq</a>, the same text:</p>
+<pre>static long TakeSelectSum(Data data) =&gt;
+    data.Orders
+    .Take(50_000)
+    .Select(o =&gt; (long)o.Amount)
+    .Sum();</pre>
+<details><summary><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/HandcodedPipelines.cs#L106-L118">Hand-coded</a></summary><pre>static long TakeSelectSum(Data data)
+{
+    var orders = data.Orders;
+    var sum = 0L;
+    var i = 1;
+    foreach(var o in orders)
+    {
+        sum += o.Amount;
+        if (i++ &gt;= 50_000)
+            break;
+    }
+    return sum;
+}</pre></details>
+<table><thead><tr><th></th><th>Cistern</th><th>System.Linq (speed)</th><th>System.Linq (size)</th><th>Hand-coded</th></tr></thead><tbody>
+<tr><td>Time</td><td>60.8 µs<br><span class="range">60.3 µs – 70.5 µs</span></td><td>347 µs<br><span class="range">342 µs – 438 µs</span></td><td>677 µs<br><span class="range">655 µs – 819 µs</span></td><td>104 µs<br><span class="range">99.3 µs – 107 µs</span></td></tr>
+<tr><td>Cistern ÷</td><td></td><td class="win">0.18×</td><td class="win">0.09×</td><td class="win">0.58×</td></tr>
+</tbody></table>
+<h2 id="WhereSelectSum">WhereSelectSum</h2>
+<p><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/CisternPipelines.cs#L92-L96">Cistern</a> and <a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/LinqPipelines.cs#L75-L79">System.Linq</a>, the same text:</p>
+<pre>static long WhereSelectSum(Data data) =&gt;
+    data.Orders
+    .Where(o =&gt; o.Amount &gt; 5_000)
+    .Select(o =&gt; (long)o.Amount * o.Quantity)
+    .Sum();</pre>
+<details><summary><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/HandcodedPipelines.cs#L120-L129">Hand-coded</a></summary><pre>static long WhereSelectSum(Data data)
+{
+    var sum = 0L;
+    foreach (var o in data.Orders)
+    {
+        if (o.Amount &gt; 5_000)
+            sum += (long)o.Amount * o.Quantity;
+    }
+    return sum;
+}</pre></details>
+<table><thead><tr><th></th><th>Cistern</th><th>System.Linq (speed)</th><th>System.Linq (size)</th><th>Hand-coded</th></tr></thead><tbody>
+<tr><td>Time</td><td>674 µs<br><span class="range">663 µs – 793 µs</span></td><td>889 µs<br><span class="range">862 µs – 1.36 ms</span></td><td>1.51 ms<br><span class="range">1.50 ms – 1.53 ms</span></td><td>828 µs<br><span class="range">799 µs – 834 µs</span></td></tr>
+<tr><td>Cistern ÷</td><td></td><td class="win">0.76×</td><td class="win">0.45×</td><td class="win">0.81×</td></tr>
+</tbody></table>
+<h2 id="GroupByTop10">GroupByTop10</h2>
+<p><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/CisternPipelines.cs#L98-L104">Cistern</a> and <a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/LinqPipelines.cs#L81-L87">System.Linq</a>, the same text:</p>
+<pre>static long GroupByTop10(Data data) =&gt;
+    data.Orders
+    .GroupBy(o =&gt; o.CustomerId)
+    .Select(g =&gt; g.Sum(o =&gt; (long)o.Amount))
+    .OrderByDescending(total =&gt; total)
+    .Take(10)
+    .Sum();</pre>
+<details><summary><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/HandcodedPipelines.cs#L131-L148">Hand-coded</a></summary><pre>static long GroupByTop10(Data data)
+{
+    var totals = new Dictionary&lt;int, long&gt;();
+    foreach (var o in data.Orders)
+    {
+        totals.TryGetValue(o.CustomerId, out var total);
+        totals[o.CustomerId] = total + o.Amount;
+    }
+
+    var values = new long[totals.Count];
+    totals.Values.CopyTo(values, 0);
+    Array.Sort(values);
+
+    var sum = 0L;
+    for (var i = values.Length - 1; i &gt;= Math.Max(0, values.Length - 10); --i)
+        sum += values[i];
+    return sum;
+}</pre></details>
+<table><thead><tr><th></th><th>Cistern</th><th>System.Linq (speed)</th><th>System.Linq (size)</th><th>Hand-coded</th></tr></thead><tbody>
+<tr><td>Time</td><td>2.58 ms<br><span class="range">2.37 ms – 3.29 ms</span></td><td>2.81 ms<br><span class="range">2.70 ms – 3.07 ms</span></td><td>2.74 ms<br><span class="range">2.70 ms – 3.05 ms</span></td><td>804 µs<br><span class="range">757 µs – 821 µs</span></td></tr>
+<tr><td>Cistern ÷</td><td></td><td class="level">0.92×</td><td class="level">0.94×</td><td class="lose2">3.22×</td></tr>
+</tbody></table>
+<h2 id="SelectManyWhereCount">SelectManyWhereCount</h2>
+<p><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/CisternPipelines.cs#L106-L110">Cistern</a> and <a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/LinqPipelines.cs#L89-L93">System.Linq</a>, the same text:</p>
+<pre>static long SelectManyWhereCount(Data data) =&gt;
+    data.Orders
+    .SelectMany(o =&gt; o.Tags)
+    .Where(tag =&gt; tag % 3 == 0)
+    .Count();</pre>
+<details><summary><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/HandcodedPipelines.cs#L150-L162">Hand-coded</a></summary><pre>static long SelectManyWhereCount(Data data)
+{
+    var count = 0L;
+    foreach (var o in data.Orders)
+    {
+        foreach (var tag in o.Tags)
+        {
+            if (tag % 3 == 0)
+                ++count;
+        }
+    }
+    return count;
+}</pre></details>
+<table><thead><tr><th></th><th>Cistern</th><th>System.Linq (speed)</th><th>System.Linq (size)</th><th>Hand-coded</th></tr></thead><tbody>
+<tr><td>Time</td><td>2.10 ms<br><span class="range">2.08 ms – 2.13 ms</span></td><td>4.39 ms<br><span class="range">4.31 ms – 4.63 ms</span></td><td>4.38 ms<br><span class="range">4.23 ms – 4.73 ms</span></td><td>1.93 ms<br><span class="range">1.74 ms – 1.96 ms</span></td></tr>
+<tr><td>Cistern ÷</td><td></td><td class="win">0.48×</td><td class="win">0.48×</td><td class="level">1.09×</td></tr>
+</tbody></table>
+<h2 id="JoinWhereSum">JoinWhereSum</h2>
+<p><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/CisternPipelines.cs#L112-L117">Cistern</a> and <a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/LinqPipelines.cs#L95-L100">System.Linq</a>, the same text:</p>
+<pre>static long JoinWhereSum(Data data) =&gt;
+    data.Orders
+    .Join(data.Customers, o =&gt; o.CustomerId, c =&gt; c.Id, (o, c) =&gt; (Order: o, Customer: c))
+    .Where(x =&gt; x.Customer.Active &amp;&amp; x.Customer.Region &lt; 5)
+    .Select(x =&gt; (long)x.Order.Quantity)
+    .Sum();</pre>
+<details><summary><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/HandcodedPipelines.cs#L164-L178">Hand-coded</a></summary><pre>// Data gives every customer a distinct Id, so each order joins with at most one customer
+static long JoinWhereSum(Data data)
+{
+    var customers = new Dictionary&lt;int, Customer&gt;(data.Customers.Count());
+    foreach (var c in data.Customers)
+        customers[c.Id] = c;
+
+    var sum = 0L;
+    foreach (var o in data.Orders)
+    {
+        if (customers.TryGetValue(o.CustomerId, out var c) &amp;&amp; c.Active &amp;&amp; c.Region &lt; 5)
+            sum += o.Quantity;
+    }
+    return sum;
+}</pre></details>
+<table><thead><tr><th></th><th>Cistern</th><th>System.Linq (speed)</th><th>System.Linq (size)</th><th>Hand-coded</th></tr></thead><tbody>
+<tr><td>Time</td><td>2.06 ms<br><span class="range">2.03 ms – 2.43 ms</span></td><td>3.04 ms<br><span class="range">2.99 ms – 3.14 ms</span></td><td>3.50 ms<br><span class="range">3.46 ms – 3.53 ms</span></td><td>1.75 ms<br><span class="range">1.73 ms – 1.91 ms</span></td></tr>
+<tr><td>Cistern ÷</td><td></td><td class="win">0.68×</td><td class="win">0.59×</td><td class="lose">1.18×</td></tr>
+</tbody></table>
+<h2 id="OrderByThenBySkipTake">OrderByThenBySkipTake</h2>
+<p><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/CisternPipelines.cs#L119-L126">Cistern</a> and <a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/LinqPipelines.cs#L102-L109">System.Linq</a>, the same text:</p>
+<pre>static long OrderByThenBySkipTake(Data data) =&gt;
+    data.Orders
+    .OrderBy(o =&gt; o.Category)
+    .ThenByDescending(o =&gt; o.Amount)
+    .Skip(1_000)
+    .Take(500)
+    .Select(o =&gt; (long)o.Id)
+    .Sum();</pre>
+<details><summary><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/HandcodedPipelines.cs#L180-L199">Hand-coded</a></summary><pre>// Id is the order&#x27;s position in the source, so breaking ties on it gives the stable order OrderBy promises
+static long OrderByThenBySkipTake(Data data)
+{
+    var sorted = (Order[])System.Linq.Enumerable.ToArray(data.Orders);
+    Array.Sort(sorted, static (a, b) =&gt;
+    {
+        var byCategory = a.Category.CompareTo(b.Category);
+        if (byCategory != 0)
+            return byCategory;
+
+        var byAmount = b.Amount.CompareTo(a.Amount);
+        return byAmount != 0 ? byAmount : a.Id.CompareTo(b.Id);
+    });
+
+    var end = Math.Min(sorted.Length, 1_000 + 500);
+    var sum = 0L;
+    for (var i = 1_000; i &lt; end; ++i)
+        sum += sorted[i].Id;
+    return sum;
+}</pre></details>
+<table><thead><tr><th></th><th>Cistern</th><th>System.Linq (speed)</th><th>System.Linq (size)</th><th>Hand-coded</th></tr></thead><tbody>
+<tr><td>Time</td><td>1.89 ms<br><span class="range">1.82 ms – 2.24 ms</span></td><td>2.75 ms<br><span class="range">2.69 ms – 3.32 ms</span></td><td>2.84 ms<br><span class="range">2.68 ms – 3.51 ms</span></td><td>13.63 ms<br><span class="range">13.09 ms – 14.35 ms</span></td></tr>
+<tr><td>Cistern ÷</td><td></td><td class="win">0.69×</td><td class="win">0.66×</td><td class="win">0.14×</td></tr>
+</tbody></table>
+<p>The hand-coded version sorts all 100,000 orders with <code>Array.Sort</code> and a comparison delegate; both libraries sort only as far as the 500 elements taken need.</p>
+<h2 id="WhereToList">WhereToList</h2>
+<p><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/CisternPipelines.cs#L128-L133">Cistern</a> and <a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/LinqPipelines.cs#L111-L116">System.Linq</a>, the same text:</p>
+<pre>static long WhereToList(Data data) =&gt;
+    data.Orders
+    .Where(o =&gt; o.Category &lt; 5)
+    .Select(o =&gt; o.Amount)
+    .ToList()
+    .Count;</pre>
+<details><summary><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/HandcodedPipelines.cs#L201-L210">Hand-coded</a></summary><pre>static long WhereToList(Data data)
+{
+    var list = new List&lt;int&gt;();
+    foreach (var o in data.Orders)
+    {
+        if (o.Category &lt; 5)
+            list.Add(o.Amount);
+    }
+    return list.Count;
+}</pre></details>
+<table><thead><tr><th></th><th>Cistern</th><th>System.Linq (speed)</th><th>System.Linq (size)</th><th>Hand-coded</th></tr></thead><tbody>
+<tr><td>Time</td><td>535 µs<br><span class="range">526 µs – 562 µs</span></td><td>435 µs<br><span class="range">423 µs – 573 µs</span></td><td>1.04 ms<br><span class="range">974 µs – 1.69 ms</span></td><td>709 µs<br><span class="range">685 µs – 739 µs</span></td></tr>
+<tr><td>Cistern ÷</td><td></td><td class="lose">1.23×</td><td class="win">0.52×</td><td class="win">0.75×</td></tr>
+</tbody></table>
+<h2 id="FusedEnumerableTakeSum">FusedEnumerableTakeSum</h2>
+<p><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/CisternPipelines.cs#L56-L69">Cistern</a>:</p>
+<pre>// the inner chain handed out fused, so the outer chain pushes through its node
+static long FusedEnumerableTakeSum(Data data)
+{
+    IEnumerable&lt;Order&gt; inner =
+        data.Orders
+        .Where(o =&gt; o.Category &lt; 10)
+        .ToEnumerable(EnumerableOptions.Fuse);
+
+    return
+        inner
+        .Select(o =&gt; (long)o.Quantity)
+        .Take(20_000)
+        .Sum();
+}</pre>
+<p><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/LinqPipelines.cs#L55-L60">System.Linq</a>:</p><pre>static long FusedEnumerableTakeSum(Data data) =&gt;
+    data.Orders
+    .Where(o =&gt; o.Category &lt; 10)
+    .Select(o =&gt; (long)o.Quantity)
+    .Take(20_000)
+    .Sum();</pre>
+<details><summary><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/HandcodedPipelines.cs#L79-L93">Hand-coded</a></summary><pre>static long FusedEnumerableTakeSum(Data data)
+{
+    var sum = 0L;
+    var taken = 0;
+    foreach (var o in data.Orders)
+    {
+        if (o.Category &gt;= 10)
+            continue;
+
+        sum += o.Quantity;
+        if (++taken == 20_000)
+            break;
+    }
+    return sum;
+}</pre></details>
+<table><thead><tr><th></th><th>Cistern</th><th>System.Linq (speed)</th><th>System.Linq (size)</th><th>Hand-coded</th></tr></thead><tbody>
+<tr><td>Time</td><td>315 µs<br><span class="range">311 µs – 357 µs</span></td><td>411 µs<br><span class="range">399 µs – 432 µs</span></td><td>699 µs<br><span class="range">624 µs – 724 µs</span></td><td>336 µs<br><span class="range">328 µs – 342 µs</span></td></tr>
+<tr><td>Cistern ÷</td><td></td><td class="win">0.77×</td><td class="win">0.45×</td><td class="level">0.94×</td></tr>
+</tbody></table>
+<h2 id="FusedChainWhereSum">FusedChainWhereSum</h2>
+<p><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/CisternPipelines.cs#L71-L84">Cistern</a>:</p>
+<pre>// the outer chain asks to be fused with the chain behind the IEnumerable&lt;T&gt;
+static long FusedChainWhereSum(Data data)
+{
+    IEnumerable&lt;Order&gt; inner =
+        data.Orders
+        .Where(o =&gt; o.Amount &gt; 2_000);
+
+    return
+        inner
+        .Fuse()
+        .Where(o =&gt; o.Quantity &gt; 10)
+        .Select(o =&gt; (long)o.Amount)
+        .Sum();
+}</pre>
+<p><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/LinqPipelines.cs#L62-L67">System.Linq</a>:</p><pre>static long FusedChainWhereSum(Data data) =&gt;
+    data.Orders
+    .Where(o =&gt; o.Amount &gt; 2_000)
+    .Where(o =&gt; o.Quantity &gt; 10)
+    .Select(o =&gt; (long)o.Amount)
+    .Sum();</pre>
+<details><summary><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/HandcodedPipelines.cs#L95-L104">Hand-coded</a></summary><pre>static long FusedChainWhereSum(Data data)
+{
+    var sum = 0L;
+    foreach (var o in data.Orders)
+    {
+        if (o.Amount &gt; 2_000 &amp;&amp; o.Quantity &gt; 10)
+            sum += o.Amount;
+    }
+    return sum;
+}</pre></details>
+<table><thead><tr><th></th><th>Cistern</th><th>System.Linq (speed)</th><th>System.Linq (size)</th><th>Hand-coded</th></tr></thead><tbody>
+<tr><td>Time</td><td>1.02 ms<br><span class="range">1.01 ms – 1.09 ms</span></td><td>978 µs<br><span class="range">959 µs – 1.00 ms</span></td><td>1.62 ms<br><span class="range">1.53 ms – 1.80 ms</span></td><td>943 µs<br><span class="range">918 µs – 1.05 ms</span></td></tr>
+<tr><td>Cistern ÷</td><td></td><td class="level">1.05×</td><td class="win">0.63×</td><td class="level">1.09×</td></tr>
+</tbody></table>
+<h2 id="ForeachWhereSelect">ForeachWhereSelect</h2>
+<p><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/CisternPipelines.cs#L24-L30">Cistern</a> and <a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/LinqPipelines.cs#L23-L29">System.Linq</a>, the same text:</p>
+<pre>static long ForeachWhereSelect(Data data)
+{
+    var sum = 0L;
+    foreach (var quantity in data.Orders.Where(o =&gt; o.Amount &gt; 5_000).Select(o =&gt; (long)o.Quantity))
+        sum += quantity;
+    return sum;
+}</pre>
+<details><summary><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/HandcodedPipelines.cs#L24-L33">Hand-coded</a></summary><pre>static long ForeachWhereSelect(Data data)
+{
+    var sum = 0L;
+    foreach (var o in data.Orders)
+    {
+        if (o.Amount &gt; 5_000)
+            sum += o.Quantity;
+    }
+    return sum;
+}</pre></details>
+<table><thead><tr><th></th><th>Cistern</th><th>System.Linq (speed)</th><th>System.Linq (size)</th><th>Hand-coded</th></tr></thead><tbody>
+<tr><td>Time</td><td>1.86 ms<br><span class="range">1.77 ms – 1.91 ms</span></td><td>768 µs<br><span class="range">750 µs – 787 µs</span></td><td>1.46 ms<br><span class="range">1.41 ms – 1.50 ms</span></td><td>833 µs<br><span class="range">784 µs – 1.34 ms</span></td></tr>
+<tr><td>Cistern ÷</td><td></td><td class="lose2">2.42×</td><td class="lose">1.27×</td><td class="lose2">2.23×</td></tr>
+</tbody></table>
+<p>One of the four pipelines consumed by <code>foreach</code>, so pulled an element at a time rather than pushed into an aggregator; this and <code>ForeachSkipTake</code> are where Cistern is furthest behind.</p>
+<h2 id="ForeachSkipTake">ForeachSkipTake</h2>
+<p><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/CisternPipelines.cs#L32-L38">Cistern</a> and <a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/LinqPipelines.cs#L31-L37">System.Linq</a>, the same text:</p>
+<pre>static long ForeachSkipTake(Data data)
+{
+    var sum = 0L;
+    foreach (var amount in data.Orders.Skip(1_000).Take(5_000).Select(o =&gt; (long)o.Amount))
+        sum += amount;
+    return sum;
+}</pre>
+<details><summary><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/HandcodedPipelines.cs#L35-L47">Hand-coded</a></summary><pre>static long ForeachSkipTake(Data data)
+{
+    var sum = 0L;
+    var index = 0;
+    foreach (var o in data.Orders)
+    {
+        if (index &gt;= 1_000 + 5_000)
+            break;
+        if (index++ &gt;= 1_000)
+            sum += o.Amount;
+    }
+    return sum;
+}</pre></details>
+<table><thead><tr><th></th><th>Cistern</th><th>System.Linq (speed)</th><th>System.Linq (size)</th><th>Hand-coded</th></tr></thead><tbody>
+<tr><td>Time</td><td>200 µs<br><span class="range">193 µs – 203 µs</span></td><td>37.7 µs<br><span class="range">34.5 µs – 38.3 µs</span></td><td>66.5 µs<br><span class="range">65.1 µs – 69.5 µs</span></td><td>12.8 µs<br><span class="range">12.2 µs – 13.7 µs</span></td></tr>
+<tr><td>Cistern ÷</td><td></td><td class="lose2">5.30×</td><td class="lose2">3.01×</td><td class="lose2">15.62×</td></tr>
+</tbody></table>
+<p>Consumed by <code>foreach</code>, so pulled rather than pushed: the widest gap of the thirteen against Cistern.</p>
+<h2 id="ForeachOrderByTake">ForeachOrderByTake</h2>
+<p><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/CisternPipelines.cs#L40-L46">Cistern</a> and <a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/LinqPipelines.cs#L39-L45">System.Linq</a>, the same text:</p>
+<pre>static long ForeachOrderByTake(Data data)
+{
+    var sum = 0L;
+    foreach (var o in data.Orders.OrderBy(o =&gt; o.Amount).Take(100))
+        sum += o.Id;
+    return sum;
+}</pre>
+<details><summary><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/HandcodedPipelines.cs#L49-L63">Hand-coded</a></summary><pre>// Id is the order&#x27;s position in the source, so breaking ties on it gives the stable order OrderBy promises
+static long ForeachOrderByTake(Data data)
+{
+    var sorted = (Order[])System.Linq.Enumerable.ToArray(data.Orders);
+    Array.Sort(sorted, static (a, b) =&gt;
+    {
+        var byAmount = a.Amount.CompareTo(b.Amount);
+        return byAmount != 0 ? byAmount : a.Id.CompareTo(b.Id);
+    });
+
+    var sum = 0L;
+    for (var i = 0; i &lt; Math.Min(sorted.Length, 100); ++i)
+        sum += sorted[i].Id;
+    return sum;
+}</pre></details>
+<table><thead><tr><th></th><th>Cistern</th><th>System.Linq (speed)</th><th>System.Linq (size)</th><th>Hand-coded</th></tr></thead><tbody>
+<tr><td>Time</td><td>1.14 ms<br><span class="range">1.13 ms – 1.18 ms</span></td><td>1.92 ms<br><span class="range">1.88 ms – 2.36 ms</span></td><td>1.98 ms<br><span class="range">1.89 ms – 2.38 ms</span></td><td>12.68 ms<br><span class="range">11.85 ms – 13.95 ms</span></td></tr>
+<tr><td>Cistern ÷</td><td></td><td class="win">0.59×</td><td class="win">0.58×</td><td class="win">0.09×</td></tr>
+</tbody></table>
+<p>The hand-coded version sorts all 100,000 orders with <code>Array.Sort</code> and a comparison delegate; both libraries sort only as far as the 100 elements taken need.</p>
+<h2 id="ForeachSelectManyWhere">ForeachSelectManyWhere</h2>
+<p><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/CisternPipelines.cs#L48-L54">Cistern</a> and <a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/LinqPipelines.cs#L47-L53">System.Linq</a>, the same text:</p>
+<pre>static long ForeachSelectManyWhere(Data data)
+{
+    var sum = 0L;
+    foreach (var tag in data.Orders.SelectMany(o =&gt; o.Tags).Where(tag =&gt; tag % 3 == 0))
+        sum += tag;
+    return sum;
+}</pre>
+<details><summary><a href="https://github.com/manofstick/Cistern.ValueLinq/blob/main/Cistern.Aot/HandcodedPipelines.cs#L65-L77">Hand-coded</a></summary><pre>static long ForeachSelectManyWhere(Data data)
+{
+    var sum = 0L;
+    foreach (var o in data.Orders)
+    {
+        foreach (var tag in o.Tags)
+        {
+            if (tag % 3 == 0)
+                sum += tag;
+        }
+    }
+    return sum;
+}</pre></details>
+<table><thead><tr><th></th><th>Cistern</th><th>System.Linq (speed)</th><th>System.Linq (size)</th><th>Hand-coded</th></tr></thead><tbody>
+<tr><td>Time</td><td>3.87 ms<br><span class="range">3.84 ms – 4.33 ms</span></td><td>4.57 ms<br><span class="range">4.48 ms – 4.81 ms</span></td><td>4.79 ms<br><span class="range">4.76 ms – 5.27 ms</span></td><td>1.92 ms<br><span class="range">1.73 ms – 2.11 ms</span></td></tr>
+<tr><td>Cistern ÷</td><td></td><td class="win">0.85×</td><td class="win">0.81×</td><td class="lose2">2.01×</td></tr>
+</tbody></table>
+</body></html>

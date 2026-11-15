@@ -7,12 +7,14 @@
     <Version>0.1.1</Version>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
-    <DefineConstants>TRACE;CISTERN_VALUELINQ</DefineConstants>
+  <!-- SystemLinq=true builds the suite against System.Linq, apart from the Cistern build's outputs. -->
+  <PropertyGroup Condition="'$(SystemLinq)' != 'true'">
+    <DefineConstants>$(DefineConstants);CISTERN_VALUELINQ</DefineConstants>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
-    <DefineConstants>TRACE;CISTERN_VALUELINQ</DefineConstants>
+  <PropertyGroup Condition="'$(SystemLinq)' == 'true'">
+    <IntermediateOutputPath>obj\System\$(Configuration)\</IntermediateOutputPath>
+    <OutputPath>bin\System\$(Configuration)\</OutputPath>
   </PropertyGroup>
 
   <ItemGroup>
@@ -24,7 +26,7 @@
     </PackageReference>
   </ItemGroup>
 
-  <ItemGroup>
+  <ItemGroup Condition="'$(SystemLinq)' != 'true'">
     <ProjectReference Include="..\ValueLinq\Cistern.ValueLinq.csproj" />
   </ItemGroup>
 

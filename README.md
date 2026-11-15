@@ -302,6 +302,57 @@ chains depend on, while `System.Linq`'s operators start out from the framework's
 much of each pass is xUnit, the assertions and the theory data, identical in both builds, so LINQ's share of the
 difference is larger than these totals show.
 
+### The test suite compiled ahead of time
+
+`Linqs.Tests.Aot` is the same suite as a native AOT executable, each test called directly rather than found by xUnit's
+reflection. It was published three ways: against Cistern, and against `System.Linq` both size-optimised
+(`UseSizeOptimizedLinq`, the default under AOT) and speed-optimised. The compiler was ILC built from dotnet/runtime's
+main branch with two fixes of mine that no release carries yet, and without which the Cistern build doesn't work.
+Each build was published once from clean intermediates and its executable run five times, on the same i5-1240P:
+
+| | Cistern | System.Linq (size) | System.Linq (speed) |
+|---|--:|--:|--:|
+| ILC compile | 96.9 s | 7.0 s | 7.7 s |
+| Native link | 16.3 s | 1.1 s | 1.3 s |
+| Whole publish | 118.7 s | 12.7 s | 13.8 s |
+| Executable | 82.4 MB | 10.4 MB | 12.7 MB |
+| Suite run | 16.9–17.1 s | 20.0–20.7 s | 18.4–19.5 s |
+| Peak memory | 191–200 MB | 119–148 MB | 133–147 MB |
+
+Every chain being a type of its own is paid for here at compile time rather than in a first pass: ILC takes about
+13 times as long over the Cistern build and writes an executable 6.5 to 8 times the size. What it buys is the suite
+running about 8% faster than speed-optimised `System.Linq` and about 16% faster than size-optimised, with the same
+caveat as above that much of each run is the assertions and the theory data.
+
+All three builds skip the same 378 cases: the 103 skipped everywhere (115 as this runner counts them, a skipped theory
+once per row) and the 263 named in `Linqs.Tests.Aot/NonAot.txt`, which fail in at least one of the builds only because
+xUnit's assertions or the test itself reach reflection that has no native code under AOT. Cistern and speed-optimised `System.Linq` pass the
+other 51,872. Size-optimised `System.Linq` fails three rows of one `TryGetNonEnumeratedCount` theory that upstream
+runs only when speed-optimised, a condition this copy of the suite fixes at true.
+
+### A small program compiled ahead of time
+
+The suite is a hard case for compile time and size, as its tests build far more distinct chains than a program
+would. `Cistern.Aot` is nearer an ordinary program: thirteen queries over 100,000 orders and 1,000 customers, each
+written against Cistern, against `System.Linq` and as a hand-coded loop. Each library's pipelines were published alone
+with the same ILC, three times from clean intermediates, and these are the medians:
+
+| | Cistern | System.Linq (speed) | System.Linq (size) | Hand-coded |
+|---|--:|--:|--:|--:|
+| ILC compile | 5.22 s | 1.66 s | 1.37 s | 1.13 s |
+| Native link | 0.61 s | 0.32 s | 0.30 s | 0.27 s |
+| Whole publish | 6.47 s | 2.44 s | 2.10 s | 1.89 s |
+| Executable | 3.62 MB | 1.76 MB | 1.70 MB | 1.34 MB |
+
+The hand-coded build is the floor, a runtime and thirteen loops. Over it, `System.Linq` adds about 0.4 MB and half a
+second of ILC, and Cistern 2.3 MB and four seconds.
+
+Of the thirteen pipelines, Cistern runs 8 faster than speed-optimised `System.Linq`, 2 level and 3 slower; against
+size-optimised it is 10, 1 and 2. They range from a `Take`, `Select` and `Sum` at 0.18 of speed-optimised
+`System.Linq`'s time to a `Skip` and `Take` consumed by `foreach` at 5.3 times it. The
+**[AOT report](https://manofstick.github.io/Cistern.ValueLinq/Benchmark/Reports/Results/aot-report.html)** has each
+pipeline's source and times.
+
 ## A .NET 11 bug worked around
 
 `MemoryExtensions.Sort(keys, items, comparer)`, the overload that sorts a second span alongside the first, mis-orders

@@ -5,6 +5,10 @@
     native AOT. Generated/Dispatch.g.cs, written by Generator/ from the JIT-built Linqs.Tests.dll, calls each test.
     CorefxFiles (comma-separated, relative to Tests/; each comma written %2C on the command line) narrows the test files compiled; the dispatch must be generated for
     the same files.
+
+    SystemLinq=true builds the suite against System.Linq instead (its dispatch, Generated/Dispatch.System.g.cs, from
+    the Linqs.Tests.dll built with the same property), sized or tuned for speed by UseSizeOptimizedLinq. NonAot.txt
+    names the tests an AOT run skips.
   -->
 
   <PropertyGroup>
@@ -13,13 +17,21 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>disable</Nullable>
     <PublishAot>true</PublishAot>
-    <DefineConstants>$(DefineConstants);CISTERN_VALUELINQ</DefineConstants>
+    <DefineConstants Condition="'$(SystemLinq)' != 'true'">$(DefineConstants);CISTERN_VALUELINQ</DefineConstants>
+    <DispatchFile>Generated\Dispatch.g.cs</DispatchFile>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <CorefxFiles Condition="'$(CorefxFiles)' == ''">*.cs</CorefxFiles>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(SystemLinq)' == 'true'">
+    <DispatchFile>Generated\Dispatch.System.g.cs</DispatchFile>
+    <IntermediateOutputPath>obj\System\$(Configuration)\</IntermediateOutputPath>
+    <OutputPath>bin\System\$(Configuration)\</OutputPath>
+  </PropertyGroup>
+
   <ItemGroup>
-    <Compile Include="Runner.cs;XunitStubs.cs;Generated\Dispatch.g.cs" />
+    <Compile Include="Runner.cs;XunitStubs.cs;$(DispatchFile)" />
+    <EmbeddedResource Include="NonAot.txt" LogicalName="NonAot.txt" />
     <Compile Include="..\Tests\Common\**\*.cs;..\Tests\TestUtilities\**\*.cs;..\Tests\EnumerableTests.cs;..\Tests\TestExtensions.cs" LinkBase="Corefx" />
     <CorefxTest Include="$([MSBuild]::Unescape(..\Tests\$(CorefxFiles.Replace(',', ';..\Tests\'))))" />
     <CorefxTest Remove="@(Compile)" />
@@ -30,7 +42,7 @@
     <PackageReference Include="xunit.assert" Version="2.9.3" />
   </ItemGroup>
 
-  <ItemGroup>
+  <ItemGroup Condition="'$(SystemLinq)' != 'true'">
     <ProjectReference Include="..\ValueLinq\Cistern.ValueLinq.csproj" />
   </ItemGroup>
 

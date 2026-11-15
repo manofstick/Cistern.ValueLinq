@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!--
+    Pipelines=Handcoded, Linq or Cistern builds the one library's pipelines alone, to compare what each costs to
+    compile and how large it comes out; without it all three are in the one executable.
+  -->
+
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
@@ -9,7 +14,22 @@
     <IlcGenerateDgmlFile>true</IlcGenerateDgmlFile>
   </PropertyGroup>
 
-  <ItemGroup>
+  <PropertyGroup Condition="'$(Pipelines)' == ''">
+    <DefineConstants>$(DefineConstants);HANDCODED;LINQ;CISTERN</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Pipelines)' != ''">
+    <DefineConstants>$(DefineConstants);$(Pipelines.ToUpperInvariant())</DefineConstants>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <IntermediateOutputPath>obj\$(Pipelines)\$(Configuration)\</IntermediateOutputPath>
+    <OutputPath>bin\$(Pipelines)\$(Configuration)\</OutputPath>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(Pipelines)' != ''">
+    <Compile Include="Program.cs;Data.cs;$(Pipelines)Pipelines.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(Pipelines)' == '' or '$(Pipelines)' == 'Cistern'">
     <ProjectReference Include="..\ValueLinq\Cistern.ValueLinq.csproj" />
   </ItemGroup>
 

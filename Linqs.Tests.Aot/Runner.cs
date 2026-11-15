@@ -15,7 +15,10 @@ namespace Linqs.Tests.Aot
     // One line per test case: PASS|FAIL|SKIP, name, row ("-" for a fact), then for a failure the exception's type and
     // message, its stack indented beneath. The log is flushed per line, so a run that dies names the case it died in by
     // the RUN line left without a result.
-    public sealed class Registry(TextWriter log, string? filter)
+    //
+    // nonAot holds what an AOT run skips, each entry a test's name or, for one row of it, the name, a tab and the row
+    // as logged: tests that reach reflection xunit.assert or the test itself has no native code for.
+    public sealed class Registry(TextWriter log, string? filter, HashSet<string>? nonAot)
     {
         public int Passed, Failed, Skipped;
         string? _current;
@@ -70,6 +73,8 @@ namespace Linqs.Tests.Aot
 
         void Run(string name, string row, string? skip, Action body)
         {
+            if (skip is null && nonAot is not null && (nonAot.Contains(name) || nonAot.Contains(name + "\t" + row)))
+                skip = "not run under AOT";
             if (skip is not null)
             {
                 Record("SKIP", name, row, skip);
@@ -180,6 +185,16 @@ namespace Linqs.Tests.Aot
 
     static partial class Dispatch
     {
+        static HashSet<string> NonAot()
+        {
+            var entries = new HashSet<string>(StringComparer.Ordinal);
+            using var reader = new StreamReader(typeof(Dispatch).Assembly.GetManifestResourceStream("NonAot.txt")!);
+            while (reader.ReadLine() is string line)
+                if (line.Length > 0 && line[0] != '#')
+                    entries.Add(line);
+            return entries;
+        }
+
         static int Main(string[] args)
         {
             string? output = null, filter = null;
@@ -194,12 +209,13 @@ namespace Linqs.Tests.Aot
             }
 
             using var log = output is null ? Console.Out : new StreamWriter(output, false, new System.Text.UTF8Encoding(false)) { AutoFlush = true };
-            var registry = new Registry(log, filter);
-            registry.Watch();
-            var stopwatch = Stopwatch.StartNew();
             // the build carries PublishAot's feature switches under the JIT too, so IsDynamicCodeSupported is false in
             // both; an assembly loaded from a file is the JIT's
-            log.WriteLine($"START\t{(typeof(Dispatch).Assembly.Location.Length > 0 ? "jit" : "aot")}\t{DateTime.Now:O}");
+            var aot = typeof(Dispatch).Assembly.Location.Length == 0;
+            var registry = new Registry(log, filter, aot ? NonAot() : null);
+            registry.Watch();
+            var stopwatch = Stopwatch.StartNew();
+            log.WriteLine($"START\t{(aot ? "aot" : "jit")}\t{DateTime.Now:O}");
             RegisterAll(registry);
             var summary = $"DONE\tpassed {registry.Passed}\tfailed {registry.Failed}\tskipped {registry.Skipped}\t{stopwatch.Elapsed.TotalSeconds:F1}s";
             log.WriteLine(summary);

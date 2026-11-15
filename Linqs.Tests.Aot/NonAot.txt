@@ -1,0 +1,249 @@
+﻿# Tests an AOT run of the suite skips (Runner.cs): one per line, a test's name or, for one row of it, the name, a
+# tab and the row as the log writes it. Each fails under native AOT in reflection that has no native code there:
+# xunit.assert comparing collections of a value type (CollectionTrackerExtensions.AsTracker through
+# MakeGenericMethod) or building AssertEqualityComparerAdapter<T>, and the tests that read DebuggerDisplay attributes
+# or a property by name. A test that fails against either System.Linq or Cistern is skipped for both, so their runs
+# cover the same tests.
+Linqs.Tests.AggregateByTests.AggregateBy_HasExpectedOutput
+Linqs.Tests.AggregateByTests.Empty
+Linqs.Tests.AggregateByTests.Score
+Linqs.Tests.AppendPrependTests.RepeatIteration
+Linqs.Tests.AppendPrependTests.SameResultsRepeatCallsIntQueryAppend
+Linqs.Tests.AppendPrependTests.SameResultsRepeatCallsIntQueryPrepend
+Linqs.Tests.AsEnumerableTests.SomeElements
+Linqs.Tests.AsEnumerableTests.SomeElementsRunOnce
+Linqs.Tests.CastTests.NullableIntFromAppropriateObjects
+Linqs.Tests.CastTests.NullableIntFromAppropriateObjectsIncludingNull
+Linqs.Tests.CastTests.NullableIntFromAppropriateObjectsRunOnce
+Linqs.Tests.CastTests.NullableIntFromNullsAndInts
+Linqs.Tests.ConcatTests.CountOfConcatCollectionChainShouldBeResilientToStackOverflow
+Linqs.Tests.CountByTests.CountBy_HasExpectedOutput
+Linqs.Tests.DefaultIfEmptyTests.NullableArray_Empty_WithDefaultValue
+Linqs.Tests.DefaultIfEmptyTests.NullableArray_Empty_WithoutDefaultValue
+Linqs.Tests.DefaultIfEmptyTests.SameResultsRepeatCallsEmptyQuery
+Linqs.Tests.DefaultIfEmptyTests.SameResultsRepeatCallsNonEmptyQuery
+Linqs.Tests.DistinctTests.DistinctBy_HasExpectedOutput	DistinctBy_TestData 7
+Linqs.Tests.DistinctTests.DistinctBy_HasExpectedOutput	DistinctBy_TestData 8
+Linqs.Tests.DistinctTests.DistinctBy_HasExpectedOutput	DistinctBy_TestData 9
+Linqs.Tests.DistinctTests.DistinctBy_HasExpectedOutput	DistinctBy_TestData 10
+Linqs.Tests.DistinctTests.DistinctBy_RunOnce_HasExpectedOutput	DistinctBy_TestData 7
+Linqs.Tests.DistinctTests.DistinctBy_RunOnce_HasExpectedOutput	DistinctBy_TestData 8
+Linqs.Tests.DistinctTests.DistinctBy_RunOnce_HasExpectedOutput	DistinctBy_TestData 9
+Linqs.Tests.DistinctTests.DistinctBy_RunOnce_HasExpectedOutput	DistinctBy_TestData 10
+Linqs.Tests.DistinctTests.RepeatEnumerating
+Linqs.Tests.DistinctTests.SameResultsRepeatCallsIntQuery
+Linqs.Tests.DistinctTests.SomeDuplicatesIncludingNulls
+Linqs.Tests.DistinctTests.SomeDuplicatesIncludingNullsRunOnce
+Linqs.Tests.DistinctTests.ToArray
+Linqs.Tests.DistinctTests.ToList
+Linqs.Tests.ExceptTests.ExceptBy_HasExpectedOutput	ExceptBy_TestData 5
+Linqs.Tests.ExceptTests.ExceptBy_HasExpectedOutput	ExceptBy_TestData 6
+Linqs.Tests.ExceptTests.ExceptBy_HasExpectedOutput	ExceptBy_TestData 7
+Linqs.Tests.ExceptTests.ExceptBy_RunOnce_HasExpectedOutput	ExceptBy_TestData 5
+Linqs.Tests.ExceptTests.ExceptBy_RunOnce_HasExpectedOutput	ExceptBy_TestData 6
+Linqs.Tests.ExceptTests.ExceptBy_RunOnce_HasExpectedOutput	ExceptBy_TestData 7
+Linqs.Tests.ExceptTests.NullableInt
+Linqs.Tests.ExceptTests.NullableIntRunOnce
+Linqs.Tests.ExceptTests.SameResultsRepeatCallsIntQuery
+Linqs.Tests.FullJoinTests.BothEmpty
+Linqs.Tests.FullJoinTests.CustomComparer
+Linqs.Tests.FullJoinTests.FirstOuterMatchesLastInnerLastOuterMatchesFirstInnerSameNumberElements
+Linqs.Tests.FullJoinTests.InnerSameKeyMoreThanOneElementAndMatches
+Linqs.Tests.FullJoinTests.NoMatches
+Linqs.Tests.FullJoinTests.NullComparer
+Linqs.Tests.FullJoinTests.OuterEmptyInnerNonEmpty
+Linqs.Tests.FullJoinTests.OuterNonEmptyInnerEmpty
+Linqs.Tests.FullJoinTests.OuterSameKeyMoreThanOneElementAndMatches
+Linqs.Tests.FullJoinTests.SelectorsReturnNull
+Linqs.Tests.FullJoinTests.SingleElementEachAndDoesntMatch
+Linqs.Tests.FullJoinTests.SingleElementEachAndMatches
+Linqs.Tests.GroupByTests.AllElementsDifferentKeyElementSelectorUsed
+Linqs.Tests.GroupByTests.AllElementsSameKey
+Linqs.Tests.GroupByTests.DebuggerAttributesValid
+Linqs.Tests.GroupByTests.GroupingKeyIsPublic
+Linqs.Tests.GroupByTests.GroupingToArray
+Linqs.Tests.GroupByTests.GroupingToList
+Linqs.Tests.GroupByTests.GroupingWithElementSelectorAndResultsToArray
+Linqs.Tests.GroupByTests.GroupingWithElementSelectorAndResultsToList
+Linqs.Tests.GroupByTests.GroupingWithResultsToArray
+Linqs.Tests.GroupByTests.GroupingWithResultsToList
+Linqs.Tests.GroupByTests.SingleNonNullElement
+Linqs.Tests.GroupByTests.SingleNullKeySingleNullElement
+Linqs.Tests.GroupByTests.SomeDuplicateKeys
+Linqs.Tests.GroupByTests.SomeDuplicateKeysIncludingNulls
+Linqs.Tests.GroupJoinTests.CustomComparer
+Linqs.Tests.GroupJoinTests.InnerSameKeyMoreThanOneElementAndMatches
+Linqs.Tests.GroupJoinTests.InnerSameKeyMoreThanOneElementAndMatchesRunOnce
+Linqs.Tests.GroupJoinTests.NoMatches
+Linqs.Tests.GroupJoinTests.NullComparer
+Linqs.Tests.GroupJoinTests.NullComparerRunOnce
+Linqs.Tests.GroupJoinTests.OuterEmptyInnerNonEmpty
+Linqs.Tests.GroupJoinTests.OuterNonEmptyInnerEmpty
+Linqs.Tests.GroupJoinTests.OuterSameKeyMoreThanOneElementAndMatches
+Linqs.Tests.GroupJoinTests.SelectorsReturnNull
+Linqs.Tests.GroupJoinTests.SingleElementEachAndDoesntMatch
+Linqs.Tests.GroupJoinTests.SingleElementEachAndMatches
+Linqs.Tests.IndexTests.Empty
+Linqs.Tests.IntersectTests.IntersectBy_HasExpectedOutput	IntersectBy_TestData 6
+Linqs.Tests.IntersectTests.IntersectBy_HasExpectedOutput	IntersectBy_TestData 7
+Linqs.Tests.IntersectTests.IntersectBy_HasExpectedOutput	IntersectBy_TestData 8
+Linqs.Tests.IntersectTests.IntersectBy_RunOnce_HasExpectedOutput	IntersectBy_TestData 6
+Linqs.Tests.IntersectTests.IntersectBy_RunOnce_HasExpectedOutput	IntersectBy_TestData 7
+Linqs.Tests.IntersectTests.IntersectBy_RunOnce_HasExpectedOutput	IntersectBy_TestData 8
+Linqs.Tests.IntersectTests.NullableInt
+Linqs.Tests.IntersectTests.NullableIntRunOnce
+Linqs.Tests.IntersectTests.SameResultsRepeatCallsIntQuery
+Linqs.Tests.JoinTests.CustomComparer
+Linqs.Tests.JoinTests.FirstOuterMatchesLastInnerLastOuterMatchesFirstInnerSameNumberElements
+Linqs.Tests.JoinTests.InnerSameKeyMoreThanOneElementAndMatches
+Linqs.Tests.JoinTests.NoMatches
+Linqs.Tests.JoinTests.NullComparer
+Linqs.Tests.JoinTests.OuterEmptyInnerNonEmpty
+Linqs.Tests.JoinTests.OuterNonEmptyInnerEmpty
+Linqs.Tests.JoinTests.OuterSameKeyMoreThanOneElementAndMatches
+Linqs.Tests.JoinTests.SelectorsReturnNull
+Linqs.Tests.JoinTests.SingleElementEachAndDoesntMatch
+Linqs.Tests.JoinTests.SingleElementEachAndMatches
+Linqs.Tests.JoinTests.TupleJoin_Basic
+Linqs.Tests.JoinTests.TupleJoin_EmptyInner
+Linqs.Tests.JoinTests.TupleJoin_EmptyOuter
+Linqs.Tests.LeftJoinTests.CustomComparer
+Linqs.Tests.LeftJoinTests.FirstOuterMatchesLastInnerLastOuterMatchesFirstInnerSameNumberElements
+Linqs.Tests.LeftJoinTests.InnerSameKeyMoreThanOneElementAndMatches
+Linqs.Tests.LeftJoinTests.NoMatches
+Linqs.Tests.LeftJoinTests.NullComparer
+Linqs.Tests.LeftJoinTests.OuterEmptyInnerNonEmpty
+Linqs.Tests.LeftJoinTests.OuterNonEmptyInnerEmpty
+Linqs.Tests.LeftJoinTests.OuterSameKeyMoreThanOneElementAndMatches
+Linqs.Tests.LeftJoinTests.SelectorsReturnNull
+Linqs.Tests.LeftJoinTests.SingleElementEachAndDoesntMatch
+Linqs.Tests.LeftJoinTests.SingleElementEachAndMatches
+Linqs.Tests.LeftJoinTests.TupleLeftJoin_Basic
+Linqs.Tests.OfTypeTests.AllElementsOfNullableTypeNullsSkipped
+Linqs.Tests.OfTypeTests.IntFromNullableInt
+Linqs.Tests.OfTypeTests.NullableDecimalFromString
+Linqs.Tests.OfTypeTests.SameResultsRepeatCallsIntQuery
+Linqs.Tests.OfTypeTests.SameResultsRepeatCallsStringQuery
+Linqs.Tests.OrderByDescendingTests.ElementsAllSameKey
+Linqs.Tests.OrderByDescendingTests.KeySelectorReturnsNull
+Linqs.Tests.OrderByTests.ElementsAllSameKey
+Linqs.Tests.OrderByTests.KeySelectorReturnsNull
+Linqs.Tests.OrderByTests.SourceReverseOfResultNullPassedAsComparer
+Linqs.Tests.OrderDescendingTests.ElementsAllSameKey
+Linqs.Tests.OrderDescendingTests.KeySelectorReturnsNull
+Linqs.Tests.OrderDescendingTests.SameResultsRepeatCallsIntQuery
+Linqs.Tests.OrderTests.ElementsAllSameKey
+Linqs.Tests.OrderTests.KeySelectorReturnsNull
+Linqs.Tests.OrderTests.SameResultsRepeatCallsIntQuery
+Linqs.Tests.OrderTests.SourceReverseOfResultNullPassedAsComparer
+Linqs.Tests.OrderedSubsetting.TakeThenTakeExcessive
+Linqs.Tests.RepeatTests.RepeatNull
+Linqs.Tests.RepeatTests.SameResultsRepeatCallsIntQuery
+Linqs.Tests.ReverseTests.Reverse	ReverseData 0
+Linqs.Tests.ReverseTests.Reverse	ReverseData 1
+Linqs.Tests.ReverseTests.Reverse	ReverseData 2
+Linqs.Tests.ReverseTests.Reverse	ReverseData 3
+Linqs.Tests.ReverseTests.ReverseArray	ReverseData 0
+Linqs.Tests.ReverseTests.ReverseArray	ReverseData 1
+Linqs.Tests.ReverseTests.ReverseArray	ReverseData 2
+Linqs.Tests.ReverseTests.ReverseArray	ReverseData 3
+Linqs.Tests.RightJoinTests.CustomComparer
+Linqs.Tests.RightJoinTests.FirstOuterMatchesLastInnerLastOuterMatchesFirstInnerSameNumberElements
+Linqs.Tests.RightJoinTests.InnerSameKeyMoreThanOneElementAndMatches
+Linqs.Tests.RightJoinTests.NoMatches
+Linqs.Tests.RightJoinTests.NullComparer
+Linqs.Tests.RightJoinTests.OuterEmptyInnerNonEmpty
+Linqs.Tests.RightJoinTests.OuterNonEmptyInnerEmpty
+Linqs.Tests.RightJoinTests.OuterSameKeyMoreThanOneElementAndMatches
+Linqs.Tests.RightJoinTests.SelectorsReturnNull
+Linqs.Tests.RightJoinTests.SingleElementEachAndDoesntMatch
+Linqs.Tests.RightJoinTests.SingleElementEachAndMatches
+Linqs.Tests.SelectManyTests.EmptySource
+Linqs.Tests.SelectManyTests.EmptySourceIndexedSelector
+Linqs.Tests.SelectManyTests.IndexCausingFirstToBeSelected
+Linqs.Tests.SelectManyTests.IndexCausingLastToBeSelected
+Linqs.Tests.SelectManyTests.NonEmptySelectingEmpty
+Linqs.Tests.SelectManyTests.NonEmptySelectingEmptyIndexUsed
+Linqs.Tests.SelectManyTests.NonEmptySelectingEmptyIndexedSelector
+Linqs.Tests.SelectManyTests.ResultsSelected
+Linqs.Tests.SelectManyTests.ResultsSelectedIndexUsed
+Linqs.Tests.SelectManyTests.RunOnce
+Linqs.Tests.SelectManyTests.SingleElement
+Linqs.Tests.SelectManyTests.SingleElementIndexUsed
+Linqs.Tests.SelectManyTests.SourceEmptyIndexUsed
+Linqs.Tests.SelectTests.Select_SourceIsArray_SkipRepeatCalls
+Linqs.Tests.ShuffleTests.Enumeration_ElementsAreRandomized
+Linqs.Tests.ShuffleTests.ToList_ElementsAreRandomized
+Linqs.Tests.SkipTests.SameResultsRepeatCallsIntQuery
+Linqs.Tests.SkipTests.SkipAllButOne
+Linqs.Tests.SkipTests.SkipOne
+Linqs.Tests.SkipWhileTests.SameResultsRepeatCallsIntQuery
+Linqs.Tests.TakeTests.RepeatEnumerating
+Linqs.Tests.TakeTests.SameResultsRepeatCallsIntQuery
+Linqs.Tests.TakeTests.SameResultsRepeatCallsIntQueryIList
+Linqs.Tests.TakeTests.SourceNonEmptyTakeExcessive
+Linqs.Tests.TakeWhileTests.SameResultsRepeatCallsIntQuery
+Linqs.Tests.ToArrayTests.SourceIsICollectionTWithFewElements
+Linqs.Tests.ToArrayTests.SourceNotICollectionAndAllNull
+Linqs.Tests.ToDictionaryTests.RunOnce
+Linqs.Tests.ToDictionaryTests.ToDictionaryFromKv_WorkWithEmptyCollection
+Linqs.Tests.ToDictionaryTests.ToDictionary_AlwaysCreateACopy
+Linqs.Tests.ToListTests.SameResultsRepeatCallsFromWhereOnIntQuery
+Linqs.Tests.ToListTests.SourceIsICollectionTWithFewElements
+Linqs.Tests.ToListTests.SourceNotICollectionAndAllNull
+Linqs.Tests.ToListTests.ToList_AlwaysCreateACopy
+Linqs.Tests.ToListTests.ToList_ArrayWhereSelect
+Linqs.Tests.ToListTests.ToList_ListWhereSelect
+Linqs.Tests.ToLookupTests.DebuggerAttributesValid
+Linqs.Tests.UnionTests.EachHasRepeatsBetweenAndAmongstThemselves
+Linqs.Tests.UnionTests.EachHasRepeatsBetweenAndAmongstThemselvesMultipleUnions
+Linqs.Tests.UnionTests.MultipleUnionsCustomComparer
+Linqs.Tests.UnionTests.SameResultsRepeatCallsIntQuery
+Linqs.Tests.UnionTests.SameResultsRepeatCallsMultipleUnions
+Linqs.Tests.UnionTests.SingleWithAllUnique
+Linqs.Tests.UnionTests.UnionBy_HasExpectedOutput	UnionBy_TestData 7
+Linqs.Tests.UnionTests.UnionBy_HasExpectedOutput	UnionBy_TestData 8
+Linqs.Tests.UnionTests.UnionBy_HasExpectedOutput	UnionBy_TestData 9
+Linqs.Tests.UnionTests.UnionBy_RunOnce_HasExpectedOutput	UnionBy_TestData 7
+Linqs.Tests.UnionTests.UnionBy_RunOnce_HasExpectedOutput	UnionBy_TestData 8
+Linqs.Tests.UnionTests.UnionBy_RunOnce_HasExpectedOutput	UnionBy_TestData 9
+Linqs.Tests.WhereTests.SameResultsRepeatCallsIntQuery
+Linqs.Tests.WhereTests.SourceAllNullsIndexedPredicateTrue
+Linqs.Tests.WhereTests.SourceAllNullsPredicateTrue
+Linqs.Tests.ZipTests.FirstAllElementsNull
+Linqs.Tests.ZipTests.FirstHasFirstElementNull
+Linqs.Tests.ZipTests.FirstHasLastElementNull
+Linqs.Tests.ZipTests.FirstHasMiddleNullValue
+Linqs.Tests.ZipTests.FirstSameSizeSecondAllNull
+Linqs.Tests.ZipTests.FirstSmallerSecondAllNull
+Linqs.Tests.ZipTests.RunOnce
+Linqs.Tests.ZipTests.SecondHasAllElementsNull
+Linqs.Tests.ZipTests.SecondHasFirstElementNull
+Linqs.Tests.ZipTests.SecondHasLastElementNull
+Linqs.Tests.ZipTests.SecondHasMiddleElementNull
+Linqs.Tests.ZipTests.SecondLargerFirstAllNull
+Linqs.Tests.ZipTests.Zip2_ExceptionThrownFromFirstsEnumerator
+Linqs.Tests.ZipTests.Zip2_ExceptionThrownFromSecondsEnumerator
+Linqs.Tests.ZipTests.Zip2_ExplicitTypeParameters
+Linqs.Tests.ZipTests.Zip2_FirstAndSecondEmpty
+Linqs.Tests.ZipTests.Zip2_FirstAndSecondEqualSize
+Linqs.Tests.ZipTests.Zip2_FirstAndSecondSingle
+Linqs.Tests.ZipTests.Zip2_FirstEmptySecondMany
+Linqs.Tests.ZipTests.Zip2_FirstEmptySecondSingle
+Linqs.Tests.ZipTests.Zip2_FirstManyMoreThanSecond
+Linqs.Tests.ZipTests.Zip2_FirstOneMoreThanSecond
+Linqs.Tests.ZipTests.Zip2_ImplicitTypeParameters
+Linqs.Tests.ZipTests.Zip2_NestedTuple
+Linqs.Tests.ZipTests.Zip2_RunOnce
+Linqs.Tests.ZipTests.Zip2_SecondEmptyFirstMany
+Linqs.Tests.ZipTests.Zip2_SecondEmptyFirstSingle
+Linqs.Tests.ZipTests.Zip2_SecondManyMoreThanFirst
+Linqs.Tests.ZipTests.Zip2_SecondOneMoreThanFirst
+Linqs.Tests.ZipTests.Zip3_ExplicitTypeParameters
+Linqs.Tests.ZipTests.Zip3_ImplicitTypeParameters
+Linqs.Tests.ZipTests.Zip3_RunOnce
+Linqs.Tests.ZipTests.Zip3_ThirdEmpty
+Linqs.Tests.ZipTests.Zip3_ThirdManyLess
+Linqs.Tests.ZipTests.Zip3_ThirdManyMore
+Linqs.Tests.ZipTests.Zip3_ThirdOneLess
+Linqs.Tests.ZipTests.Zip3_ThirdOneMore
