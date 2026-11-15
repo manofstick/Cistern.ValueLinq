@@ -13,6 +13,136 @@ It is on NuGet as [Cistern.ValueLinq](https://www.nuget.org/packages/Cistern.Val
 dotnet add package Cistern.ValueLinq --prerelease
 ```
 
+## Why it exists
+
+`System.Linq` builds a query out of heap objects that know each other only as `IEnumerable<T>`. Every element crosses
+two interface calls per operator, and the fast paths are a closed set: run-time type tests, and iterator classes
+written by hand for the combinations someone thought worth it.
+
+The struct-based libraries put the chain into the type, and the allocations go. But each element is still pulled up
+through every layer one call at a time, and what one operator can ask another is fixed by the members of an enumerator
+interface.
+
+Cistern makes a different bet: the JIT is already an optimiser, and a good one. Hand it the whole query as a single
+type, keep every method small enough to inline, and it does the fusing itself. The rest of this section follows one
+query through.
+
+```csharp
+int[] array = …;
+var total = array.Where(x => x > 0).Select(x => x * 2).Sum();
+```
+
+### The query is a type
+
+Each operator returns a struct wrapping the one before it. Nothing runs and nothing is allocated.
+
+| After | The value's type |
+|---|---|
+| `array` | `SystemArray.Node<int>` |
+| `.Where(…)` | `Where.Node<int, SystemArray.Node<int>>` |
+| `.Select(…)` | `Select.Node<int, int, Where.Node<int, SystemArray.Node<int>>>` |
+
+### `Sum` turns it inside out
+
+`Sum` doesn't pull from that. It hands the outermost node the type of its aggregator, and each node passes the call to
+its source with its own forwarder wrapped around what it was given:
+
+| At | The chain so far |
+|---|---|
+| `Sum` | `Sum<int, int>` |
+| `Select.Node` | `Select.Push<int, int, Sum<int, int>>` |
+| `Where.Node` | `Where.Push<int, Select.Push<int, int, Sum<int, int>>>` |
+
+The nodes nest with the source innermost; the chain that arrives at the array has the source's side outermost, in the
+order the elements will travel. Only types have moved so far. The array declares the chain once, as a local, each
+level fills in its own field (a predicate, a selector, a zeroed sum), and the array runs its own loop:
+
+```csharp
+for (var i = 0; i < source.Length; ++i)
+    if (!chain.ProcessNext(source[i]))
+        break;
+```
+
+### Every piece is deliberately trivial
+
+These are the three `ProcessNext` methods that loop calls into, complete:
+
+```csharp
+// Where.Push<T, Next>
+public bool ProcessNext(T input)
+{
+    if (_predicate(input))
+        return _next.ProcessNext(input);
+    return true;
+}
+
+// Select.Push<T, U, Next>
+public bool ProcessNext(T input) => _next.ProcessNext(_selector(input));
+
+// Sum<T, TAccumulator>
+public bool ProcessNext(T input)
+{
+    sum = checked(sum + TAccumulator.CreateChecked(input));
+    return true;
+}
+```
+
+`_next` is a field whose type is a generic parameter, and that parameter is a struct. The JIT compiles a separate copy
+of a generic method for each struct it is instantiated over, so in the copy for this chain `_next.ProcessNext` is a
+direct call to a known method a line or two long. It is inlined, then the next one into it, and the two lambdas follow
+once Dynamic PGO has seen that they are always the same two. What is left is the loop you would have written:
+
+```csharp
+for (var i = 0; i < source.Length; ++i)
+    if (source[i] > 0)
+        sum = checked(sum + source[i] * 2);
+```
+
+Nobody wrote a `WhereSelectSum`. The simplicity is the design: a method that does one obvious thing fits the inliner's
+budget, and a chain of them composes into something that doesn't look composed. (An array of eight or more elements is
+handed over as a span instead of an element at a time, which is how a bare `array.Sum()` reaches a vectorised loop; the
+collapse is the same.)
+
+### Virtual dispatch, resolved by the JIT
+
+Running every element is not always the answer. `array.Select(x => x * 2).Last()` needs one element, and `System.Linq`
+finds it with a type test at run time. Cistern's nodes ask each other instead, through one generic method that every
+node has:
+
+```csharp
+bool TryPushOptimization<TRequest, TRequestResult>(in TRequest request, out TRequestResult result);
+```
+
+`Last` asks with an `ElementAt` request. `Select.Node` declares the requests it answers as interfaces and writes a
+method for each, and a Roslyn generator writes the dispatch from that list (abridged):
+
+```csharp
+if (typeof(TRequest) == typeof(Count))     return Count(…);
+if (typeof(TRequest) == typeof(ElementAt)) return ElementAt(…);
+if (typeof(TRequest) == typeof(CopyTo<U>)) return CopyTo(…);
+…
+result = default;
+return false;
+```
+
+This is the trick the whole library leans on. In a method specialised for one `TRequest`,
+`typeof(TRequest) == typeof(ElementAt)` is a constant: the JIT keeps the one branch that is true and deletes the rest.
+So the method behaves as a virtual table, with the request's type as the slot, except that the lookup happens when the
+code is compiled, the target can be inlined, and a node that doesn't answer compiles to `return false`, leaving the
+asker's fallback as the only code. `Select`'s answer asks its source the same question, the array indexes its last
+element, and the selector runs once.
+
+An interface would fix the set of questions for good. Here a new one is a new request struct, answered by the nodes
+that can and costing the others nothing. That is how `Skip` over a `List<T>` becomes a slice, how a `Concat` of
+collections copies each part straight into its place, and how `OrderBy(…).First()` never sorts. The generators are
+what make it practical: constructors, fillers, the dispatch and the pull side's equivalents are all written from the
+fields and interfaces an operator declares, so its source file holds the algorithm and little else.
+
+None of this is free. Every chain is a type of its own for the JIT to compile, and the design pays in full only over
+value types; both are measured [below](#benchmarks) and under [Reference types](#reference-types).
+
+## Where it stands
+
 The operators keep their names, signatures and results. What changes is the type a query is made of: every operator is
 a generic struct wrapping the one before it, so the JIT sees the whole query as a single type and can inline it into
 one loop. On .NET 11 that is enough to run [faster](#benchmarks) than both `System.Linq` and
@@ -51,23 +181,7 @@ Side by side with the other two:
 
 ## How it works
 
-Take a query such as
-
-```csharp
-array.Where(x => x > 0).Select(x => x * 2).Sum()
-```
-
-Before `Sum` runs, that is a single value of the type
-
-```
-Select.Node<int, int, Where.Node<int, SystemArray.Node<int>>>
-```
-
-The JIT compiles a separate specialisation of a method for each struct instantiation, so by the time it compiles the
-loop it knows the entire chain. The calls between operators are direct, and the inliner can collapse them into one
-loop. A hand-written loop is fast because its author knew the source type; here the generics know it.
-
-A query then runs in one of two ways, depending on who is asking. Both are compiled from the same nodes, and neither
+A query runs in one of two ways, depending on who is asking. Both are compiled from the same nodes, and neither
 erases the chain's type.
 
 ### Push
