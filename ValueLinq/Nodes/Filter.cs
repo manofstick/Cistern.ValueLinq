@@ -33,7 +33,7 @@ public static partial class Filter
         {
             if (Optimizations.AsSpanSource.TryGet<T, NodeT>(ref _nodeT, out var source))
             {
-                response = Where.ToArray(source.GetSpan(), _predicate, nullIfUnchanged: false)!;
+                response = Where.ToArray(ref _nodeT, source.GetSpan(), _predicate, request.Shareable);
                 return true;
             }
 

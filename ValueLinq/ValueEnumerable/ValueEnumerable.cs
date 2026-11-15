@@ -276,6 +276,11 @@ namespace Cistern.ValueLinq
             where InnerEnumerator : struct, IPullEnumerator<TSource>, INodeEnumerator<Inner, InnerEnumerator>
             => NodeImpl.ToArray(inner.Node, maybeMaxCountForStackBasedPath, arrayPoolInfo?.arrayPool, arrayPoolInfo?.cleanBuffers ?? false);
 
+        public static System.Collections.Immutable.ImmutableArray<TSource> ToImmutableArray<TSource, Inner, InnerEnumerator>(in this ValueEnumerable<TSource, Inner, InnerEnumerator> inner)
+            where Inner : INode<TSource>
+            where InnerEnumerator : struct, IPullEnumerator<TSource>, INodeEnumerator<Inner, InnerEnumerator>
+            => NodeImpl.ToImmutableArray<TSource, Inner>(inner.Node);
+
         public static TSource[] ToArrayUsePool<TSource, Inner, InnerEnumerator>(in this ValueEnumerable<TSource, Inner, InnerEnumerator> inner, ArrayPool<TSource>? maybeArrayPool = null, bool? maybeCleanBuffers = null, bool viaPull = false)
             where Inner : INode<TSource>
             where InnerEnumerator : struct, IPullEnumerator<TSource>, INodeEnumerator<Inner, InnerEnumerator>

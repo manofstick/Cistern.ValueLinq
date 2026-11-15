@@ -17,13 +17,8 @@ namespace Cistern.ValueLinq
         internal static SystemArray.Node<T> ToNode<T>(T[] source)
             => new(source);
 
-        internal static SystemArray.Node<T> ToNode<T>(ImmutableArray<T> source)
-        {
-            if (source == null)
-                throw new ArgumentNullException(nameof(source));
-
-            return new(ImmutableCollectionsMarshal.AsArray(source)!);
-        }
+        internal static SystemImmutableArray.Node<T> ToNode<T>(ImmutableArray<T> source)
+            => new(source);
 
         internal static SystemMemory.Node<T> ToNode<T>(ReadOnlyMemory<T> source)
             => new(source);
@@ -39,7 +34,7 @@ namespace Cistern.ValueLinq
 
         public static ValueEnumerable<T, SystemIEnumerable.Node<T>, ErasedEnumerator<T, SystemIEnumerable.Node<T>>> OfEnumerable<T>(this IEnumerable<T> source) => new (ToNode(source));
         public static ValueEnumerable<T, SystemArray.Node<T>, SystemArray.Pull<T>> OfArray<T>(this T[] source) => new(ToNode(source));
-        public static ValueEnumerable<T, SystemArray.Node<T>, SystemArray.Pull<T>> OfImmutableArray<T>(this ImmutableArray<T> source) => new(ToNode(source));
+        public static ValueEnumerable<T, SystemImmutableArray.Node<T>, SystemImmutableArray.Pull<T>> OfImmutableArray<T>(this ImmutableArray<T> source) => new(ToNode(source));
         public static ValueEnumerable<T, SystemMemory.Node<T>, SystemMemory.Pull<T>> OfMemory<T>(this ReadOnlyMemory<T> source) => new(ToNode(source));
         public static ValueEnumerable<T, SystemList.Node<T>, SystemList.Pull<T>> OfList<T>(this List<T> source) => new(ToNode(source));
 

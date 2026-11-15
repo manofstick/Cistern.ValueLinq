@@ -155,6 +155,7 @@ using Cistern.ValueLinq.Maths;
 using Cistern.ValueLinq.Nodes;
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 
 <#
     foreach(var mathFunction in mathFunctions)

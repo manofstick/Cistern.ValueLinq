@@ -113,6 +113,10 @@ place over another's parts is called directly. A type whose whole answer is a fo
   whose leading parts are collections or spans, or whose trailing parts are counted, answers `MaterialiseArray` or
   `MaterialiseList`: the parts between are pushed into an aggregator whose `GetResult` sizes the result and copies each
   counted part straight into its place.
+- An `ImmutableArray<T>` is a container of its own (`SystemImmutableArray.Node`) holding the array behind it, and
+  forwards everything to the array's node but a `ToArray` with `Shareable` set, which only `ToImmutableArray` asks: it
+  answers with that array itself, and a Where or Filter that accepted every element passes the request to its source,
+  so both hand back the source. Every other answer to `ToArray` is a new array whether `Shareable` is set or not.
 - `Count`'s dry run, which `TryGetNonEnumeratedCount` asks, is declined by any node that would have to enumerate or run
   user code. Asked for real, a Select declines `Count` and is pushed, running its selector once per element, only
   because corefx's `SelectSideEffectsExecutedOnCount` and `RunSelectorDuringCount` pin System.Linq doing so. That is a

@@ -309,6 +309,7 @@ using Cistern.ValueLinq.Aggregation;
 using Cistern.ValueLinq.Containers;
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 
 namespace Cistern.ValueLinq
 {

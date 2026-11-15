@@ -24,6 +24,17 @@
         ),
 
         (
+            StaticClassName:"ValueLinqImmutableArray",
+            IsNullable:false,
+            CollectionType:new Func<string, string>((string type) => $"ImmutableArray<{type}>"),
+            FastEnumerate:"SystemImmutableArray.ExecutePush",
+            OptimizedCall:(string)null,
+            NodeName:new Func<string, string>((string type) => $"SystemImmutableArray.Node<{type}>"),
+            EnumeratorName:new Func<string, string>((string type) => $"SystemImmutableArray.Pull<{type}>"),
+            Of:"OfImmutableArray"
+        ),
+
+        (
             StaticClassName:"ValueLinqList",
             IsNullable:true,
             CollectionType:new Func<string, string>((string type) => $"List<{type}>"),

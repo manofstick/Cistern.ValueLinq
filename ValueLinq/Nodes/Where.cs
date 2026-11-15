@@ -3,7 +3,6 @@
 using Cistern.ValueLinq.Utils;
 using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -31,7 +30,7 @@ public static partial class Where
         {
             if (Optimizations.AsSpanSource.TryGet<T, NodeT>(ref _nodeT, out var source))
             {
-                response = Where.ToArray(source.GetSpan(), _predicate, nullIfUnchanged: false)!;
+                response = Where.ToArray(ref _nodeT, source.GetSpan(), _predicate, request.Shareable);
                 return true;
             }
 
@@ -112,13 +111,17 @@ public static partial class Where
     private const int StackMaskCount = 256;
 
     /// <summary>
-    /// Filters an ImmutableArray, handing back the source itself when every element is accepted, as nothing can
-    /// observe the difference.
+    /// Filters a node's span into an array. Where the result may be shared and every element is accepted, the source
+    /// is asked for its own array, which one over an ImmutableArray hands back, as nothing can observe the difference.
     /// </summary>
-    internal static ImmutableArray<T> ToImmutableArray<T>(ImmutableArray<T> source, Func<T, bool> predicate)
+    internal static T[] ToArray<T, NodeT>(ref NodeT node, ReadOnlySpan<T> source, Func<T, bool> predicate, bool shareable)
+        where NodeT : INode<T>
     {
-        var filtered = ToArray(source.AsSpan(), predicate, nullIfUnchanged: true);
-        return filtered == null ? source : ImmutableCollectionsMarshal.AsImmutableArray(filtered);
+        var filtered = ToArray(source, predicate, nullIfUnchanged: shareable);
+        if (filtered != null)
+            return filtered;
+
+        return Optimizations.ToArray.Try<T, NodeT>(ref node, out var shared, shareable: true) ? shared : source.ToArray();
     }
 
     /// <summary>

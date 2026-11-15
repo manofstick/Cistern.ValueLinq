@@ -298,6 +298,7 @@ using Cistern.ValueLinq.Nodes;
 using Cistern.ValueLinq.ValueEnumerable;
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 
 namespace Cistern.ValueLinq
 {

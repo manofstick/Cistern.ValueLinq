@@ -189,7 +189,7 @@ public static partial class SystemArray
         }
     }
 
-    // Skip and Take over an array or a memory push the slice themselves: the SkipTake answer's container switch fills a
+    // Skip and Take over an array, an ImmutableArray or a memory push the slice themselves: the SkipTake answer's container switch fills a
     // method too large for the push's calls to be inlined into it. The type tests are constants per instantiation.
     internal static bool TryPushSlice<T, NodeT, TPushResult, TPushEnumerator, TPushFiller>(in NodeT node, long skip, long take, in TPushFiller filler, [MaybeNullWhen(false)] out TPushResult result)
         where NodeT : INode<T>
@@ -199,6 +199,15 @@ public static partial class SystemArray
         if (typeof(NodeT) == typeof(Node<T>))
         {
             var array = ((Node<T>)(object)node!)._array;
+            var start = (int)Math.Min(skip, array.Length);
+            var count = (int)Math.Max(0, Math.Min(take, array.Length - start));
+            result = ExecutePush<T, TPushResult, TPushEnumerator>(array, start, count, PushFiller.Fill<TPushEnumerator, TPushFiller>(in filler));
+            return true;
+        }
+
+        if (typeof(NodeT) == typeof(SystemImmutableArray.Node<T>))
+        {
+            var array = ((SystemImmutableArray.Node<T>)(object)node!)._array;
             var start = (int)Math.Min(skip, array.Length);
             var count = (int)Math.Max(0, Math.Min(take, array.Length - start));
             result = ExecutePush<T, TPushResult, TPushEnumerator>(array, start, count, PushFiller.Fill<TPushEnumerator, TPushFiller>(in filler));

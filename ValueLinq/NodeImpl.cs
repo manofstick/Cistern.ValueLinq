@@ -149,10 +149,10 @@ namespace Cistern.ValueLinq
             return inner.CreateViaPush<T[], ToArrayViaAllocatorForward<T, ArrayPoolAllocator<T>>, Construct<ToArrayViaAllocatorForward<T, ArrayPoolAllocator<T>>, ToArrayViaAllocatorForward<T, ArrayPoolAllocator<T>>.Args>>(default(ChainOptions), new Construct<ToArrayViaAllocatorForward<T, ArrayPoolAllocator<T>>, ToArrayViaAllocatorForward<T, ArrayPoolAllocator<T>>.Args>(new ToArrayViaAllocatorForward<T, ArrayPoolAllocator<T>>.Args(new ArrayPoolAllocator<T>(arrayPool, cleanBuffers), 0, info.ActualSize)));
         }
 
-        internal static T[] ToArrayByRef<T, Inner>(ref Inner inner, int? maybeMaxCountForStackBasedPath, ArrayPool<T>? arrayPool, bool cleanBuffers)
+        internal static T[] ToArrayByRef<T, Inner>(ref Inner inner, int? maybeMaxCountForStackBasedPath, ArrayPool<T>? arrayPool, bool cleanBuffers, bool shareable = false)
                 where Inner : INode<T>
         {
-            if (Optimizations.ToArray.Try<T, Inner>(ref inner, out var array))
+            if (Optimizations.ToArray.Try<T, Inner>(ref inner, out var array, shareable))
                 return array;
 
             if (Optimizations.CopyTo.TryGetCount<T, Inner>(ref inner, out var count))
@@ -200,6 +200,10 @@ namespace Cistern.ValueLinq
         internal static T[] ToArray<T, Inner>(Inner inner, int? maybeMaxCountForStackBasedPath, ArrayPool<T>? arrayPool, bool cleanBuffers)
                 where Inner : INode<T>
             => ToArrayByRef(ref inner, maybeMaxCountForStackBasedPath ?? 64, arrayPool, cleanBuffers);
+
+        internal static System.Collections.Immutable.ImmutableArray<T> ToImmutableArray<T, Inner>(Inner inner)
+                where Inner : INode<T>
+            => System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(ToArrayByRef<T, Inner>(ref inner, null, null, false, shareable: true));
 
         // the chain pulled into the destination until either ends; the number of elements written
         private static int PullInto<T, Inner, InnerEnumerator>(in Inner inner, Span<T> destination)
